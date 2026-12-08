@@ -427,52 +427,6 @@ void setup() {
     });
   }
 
-  { // ENCODER
-    /*
-      ENCODER
-      -> /setup/encoder [DT, CLK]
-      <- /encoder/status id
-      <- /encoder/ID VALUE
-    */
-    IN com.onMessage("/setup/encoder", "ii", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Encoder( msg.getInt(0), msg.getInt(1), {
-          [](Devices::Base * device, int32_t value) {
-            EasyOsc::MessageOSC("/encoder/" + String(device->getN())).add(value).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/encoder/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/encoder/" + String(device->getN()) + "/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Encoder>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/encoder/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/encoder/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Encoder>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/encoder/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/encoder/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/encoder/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/encoder/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/encoder/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
   { // STRIP
     /*
       STRIP
@@ -958,10 +912,11 @@ void setup() {
                          + " delay=" + Tools::getString(line, ' ', 2)
                          + " active=" + Tools::getString(line, ' ', 3));
           break;
-        case Devices::Base::TYPE::ENCODER :
-          OUT EasyOsc::MessageOSC("/setup/encoder").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/encoder/last/delay").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/encoder/last/active").add((uint16_t)Tools::getString(line, ' ', 4).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::ENCODER : // "type DT CLK delay active"
+          router.restore("/setup/encoder i:" + Tools::getString(line, ' ', 1)
+                         + " i:" + Tools::getString(line, ' ', 2)
+                         + " delay=" + Tools::getString(line, ' ', 3)
+                         + " active=" + Tools::getString(line, ' ', 4));
           break;
         case Devices::Base::TYPE::TOUCH :
           OUT EasyOsc::MessageOSC("/setup/touch").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();

@@ -3,7 +3,6 @@
 
 
 #include "HeartBeat.h"
-#include "Encoder.h"
 #include "Touch.h"
 #include "UltraSonic.h"
 #include "RFID.h"

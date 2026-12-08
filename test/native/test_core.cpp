@@ -260,6 +260,38 @@ static void test_persisted_commands_roundtrip() {
   CHECK_EQ(r3.serialize(), "/setup/polyButton delay=50 active=0 strob=0 +add,i:12 +add,i:13\n");
 }
 
+static void test_encoder() {
+  reset(); FakeTransport t; sak::Router r(t);
+  ESP32Encoder::instances().clear();
+  CHECK(r.dispatch(sak::Message("/setup/encoder").addInt(18).addInt(19)));
+  CHECK_EQ(t.last(), "/encoder/0/status 0");
+  CHECK(ESP32Encoder::instances().size() == 1);
+  ESP32Encoder* hw = ESP32Encoder::instances()[0];
+  CHECK(hw->dt == 18 && hw->clk == 19);
+
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/encoder/0 0");
+  hw->count = 6; stub::now += 1; r.update();     // 3 crans (2 impulsions par cran)
+  CHECK_EQ(t.last(), "/encoder/0 3");
+  hw->count = -4; stub::now += 1; r.update();
+  CHECK_EQ(t.last(), "/encoder/0 -2");
+
+  r.dispatch(sak::Message("/encoder/0/reset"));
+  CHECK_EQ(t.last(), "/encoder/0/reset/status 0");
+  CHECK(hw->count == 0);
+  stub::now += 1; r.update();
+  CHECK_EQ(t.last(), "/encoder/0 0");
+
+  r.dispatch(sak::Message("/encoder/0/delay").addInt(30));
+  CHECK_EQ(r.serialize(), "/setup/encoder i:18 i:19 delay=30 active=1 strob=0\n");
+  // ancienne sauvegarde "type DT CLK delay active", convertie par main.cpp
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  CHECK(r2.restore("/setup/encoder i:4 i:5 delay=10 active=0"));
+  CHECK_EQ(r2.serialize(), "/setup/encoder i:4 i:5 delay=10 active=0 strob=0\n");
+  CHECK(r.dispatch(sak::Message("/setup/encoder").addInt(4)));
+  CHECK_EQ(t.last(), "/error /setup/encoder : \"ii\" needed, \"i\" received");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -268,7 +300,7 @@ static void test_describe() {
     if (t.sent[n].toString() == "/describe/type potentiometer i 4") found = true;
   }
   CHECK(found);
-  CHECK(t.sent.size() == 6);  // potentiometer, input, input_pullup, output, polyButton, display_test
+  CHECK(t.sent.size() == 7);  // potentiometer, input, input_pullup, output, polyButton, encoder, display_test
 }
 
 int main() {
@@ -283,6 +315,7 @@ int main() {
   test_burn_roundtrip();
   test_poly_button();
   test_persisted_commands_roundtrip();
+  test_encoder();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

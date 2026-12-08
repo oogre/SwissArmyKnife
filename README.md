@@ -67,7 +67,7 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
 
-Pour **potentiometer, input, input_pullup, output et polyButton**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
+Pour **potentiometer, input, input_pullup, output, polyButton et encoder**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
 
 ## Développer
 
@@ -174,6 +174,10 @@ Rotary Encoder are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21
 | <-  	| /encoder/(ID) 	      | (VALUE) Integer            | Send encoder state (VALUE) when rotary has been changed  |
 | ->  	| /encoder/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
 | <-  	| /encoder/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /encoder/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /encoder/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
+| ->  	| /encoder/(ID)/reset 	|          |  set encoder position back to 0           |
+| <-  	| /encoder/(ID)/reset/status 	| 0 Integer         |  confirm the reset           |
 
 
 ### Touch/Capasitive sensor
