@@ -12,6 +12,7 @@ namespace stub {
   int digitalLevels[64];
   int outputLevels[64];
   uint16_t analogLevels[64];
+  uint16_t touchLevels[64];
 }
 
 /* ---- mini framework ---- */
@@ -42,7 +43,7 @@ SAK_REGISTER_DEVICE(Display, "display_test", "s", 2)
 
 static void reset() {
   for (sak::DeviceType* t = sak::DeviceType::head(); t; t = t->next) t->count = 0;
-  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::analogLevels[n] = 0; }
+  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
 
@@ -292,6 +293,25 @@ static void test_encoder() {
   CHECK_EQ(t.last(), "/error /setup/encoder : \"ii\" needed, \"i\" received");
 }
 
+static void test_touch() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/touch").addInt(4)));
+  CHECK_EQ(t.last(), "/touch/0/status 0");
+  stub::touchLevels[4] = 60;
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/touch/0 60");
+  // valeur bruitée : rien n'est envoyé avant les 100 ms
+  stub::touchLevels[4] = 58; stub::now += 50; t.clear(); r.update();
+  CHECK(t.sent.empty());
+  stub::now += 50; r.update();
+  CHECK_EQ(t.last(), "/touch/0 58");
+  CHECK_EQ(r.serialize(), "/setup/touch i:4 delay=100 active=1 strob=0\n");
+  // ancienne sauvegarde "type pin delay active", convertie par main.cpp
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  CHECK(r2.restore("/setup/touch i:27 delay=20 active=0"));
+  CHECK_EQ(r2.serialize(), "/setup/touch i:27 delay=20 active=0 strob=0\n");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -300,7 +320,7 @@ static void test_describe() {
     if (t.sent[n].toString() == "/describe/type potentiometer i 4") found = true;
   }
   CHECK(found);
-  CHECK(t.sent.size() == 7);  // potentiometer, input, input_pullup, output, polyButton, encoder, display_test
+  CHECK(t.sent.size() == 8);  // potentiometer, input, input_pullup, output, polyButton, encoder, touch, display_test
 }
 
 int main() {
@@ -316,6 +336,7 @@ int main() {
   test_poly_button();
   test_persisted_commands_roundtrip();
   test_encoder();
+  test_touch();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

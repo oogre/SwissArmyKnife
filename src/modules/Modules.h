@@ -15,5 +15,6 @@
 #include "DigitalOutput.h"
 #include "PolyButton.h"
 #include "Encoder.h"
+#include "Touch.h"
 
 #endif

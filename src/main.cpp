@@ -450,53 +450,6 @@ void setup() {
     });
   }
 
-  { // TOUCH
-    /*
-      TOUCH - CAPACITIVE SENSOR
-      -> /setup/touch [PIN] 4 15 13 12 14 27 33 32
-      <- /touch/status id
-      <- /touch/id VALUE
-    */
-    IN com.onMessage("/setup/touch", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Touch( msg.getInt(0), {
-          [](Devices::Base * device, uint16_t value) {
-            EasyOsc::MessageOSC("/touch/" + String(device->getN())).add(value).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/touch/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/touch/"+ String(device->getN())+"/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Touch>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/touch/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-
-        IN com.onMessage("/touch/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Touch>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/touch/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/touch/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/touch/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/touch/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/touch/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
   { // ULTRASONIC DISTANCE SENSOR
     /*
       ULTRASONIC DISTANCE SENSOR
@@ -918,10 +871,10 @@ void setup() {
                          + " delay=" + Tools::getString(line, ' ', 3)
                          + " active=" + Tools::getString(line, ' ', 4));
           break;
-        case Devices::Base::TYPE::TOUCH :
-          OUT EasyOsc::MessageOSC("/setup/touch").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/touch/last/delay").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/touch/last/active").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::TOUCH : // "type pin delay active"
+          router.restore("/setup/touch i:" + Tools::getString(line, ' ', 1)
+                         + " delay=" + Tools::getString(line, ' ', 2)
+                         + " active=" + Tools::getString(line, ' ', 3));
           break;
         case Devices::Base::TYPE::PWM :
           OUT EasyOsc::MessageOSC("/setup/PWM").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();

@@ -67,7 +67,7 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
 
-Pour **potentiometer, input, input_pullup, output, polyButton et encoder**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
+Pour **potentiometer, input, input_pullup, output, polyButton, encoder et touch**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
 
 ## Développer
 
@@ -190,9 +190,11 @@ Touch sensor are available on (PIN_NUM) : 4, 12, 13, 14, 15, 27, 32, 33</br>
 |-----	|-------------	      |--------	                   |-------------------------------------	             |
 | ->  	| /setup/touch        | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a touch sensor          |
 | <-  	| /touch/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this touch sensor |
-| <-  	| /touch/(ID) 	      | (VALUE) Integer            | At every loop ESP send touch sensor state (VALUE)   |
+| <-  	| /touch/(ID) 	      | (VALUE) Integer            | Send touch sensor state (VALUE) when it changes (every 100 ms by default)   |
 | ->  	| /touch/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
 | <-  	| /touch/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /touch/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /touch/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 ### RFID
 
