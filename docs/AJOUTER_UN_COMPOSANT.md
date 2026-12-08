@@ -174,18 +174,16 @@ On regroupe les valeurs dans une `struct` qui sait se comparer (`operator==`), e
 
 ### Mesurer un temps sans attendre (interruption)
 
-Pour mesurer la durée d'une impulsion (capteur à ultrasons…), on n'utilise pas `pulseIn()`, qui bloque l'ESP pendant la mesure. On attache plutôt une interruption à la broche, qui note l'heure des fronts. `update()` lit le résultat quand il est prêt. Voir `UltraSonic.h` :
+Pour mesurer la durée d'une impulsion (capteur à ultrasons…), on n'utilise pas `pulseIn()`, qui bloque l'ESP pendant la mesure. On attache plutôt une interruption à la broche, qui note l'heure des fronts. `update()` lit le résultat quand il est prêt. Pour une impulsion simple, `drivers/EchoTimer.h` fait tout le travail (voir `UltraSonic.h`) :
 
 ```cpp
-volatile uint32_t riseUs = 0, fallUs = 0;   // volatile : modifiés par l'interruption
-static void IRAM_ATTR onEcho(void* arg) {    // IRAM_ATTR : obligatoire sur ESP32
-  UltraSonic* self = static_cast<UltraSonic*>(arg);
-  if (digitalRead(self->echo)) self->riseUs = micros();
-  else self->fallUs = micros();
-}
-// dans le constructeur :
-attachInterruptArg(echo, onEcho, this, CHANGE);
+EchoTimer echoTimer;                 // membre du composant
+echoTimer.attach(echoPin);           // dans le constructeur
+...
+if (echoTimer.ready()) duree = echoTimer.durationUs();   // dans update()
 ```
+
+⚠ **Une fonction d'interruption (`IRAM_ATTR`) doit être définie dans un `.cpp`**, jamais dans un header de `modules/`. Définie dans un header, elle devient `inline`, et l'édition de liens échoue avec `dangerous relocation: l32r: literal placed after use`. On la met donc dans `src/drivers/` (un `.h` qui déclare, un `.cpp` qui définit). Voir `EchoTimer.cpp`, et pensez à ajouter le `.cpp` à `test/native/run.sh`.
 
 Une interruption doit rester très courte : noter une heure ou lever un drapeau, puis laisser `update()` faire les calculs et les envois OSC.
 

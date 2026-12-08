@@ -23,7 +23,14 @@
 */
 
 #include "I2CBus.h"
+// MAX30105.h redéfinit I2C_BUFFER_LENGTH (32) par-dessus celui de Wire.h (128),
+// sans vérifier s'il existe déjà : avertissement "redefined", et la valeur 32
+// resterait pour tout ce que main.cpp inclut ensuite. On met de côté la valeur
+// de Wire.h le temps de l'include, puis on la remet.
+#pragma push_macro("I2C_BUFFER_LENGTH")
+#undef I2C_BUFFER_LENGTH
 #include <MAX30105.h>
+#pragma pop_macro("I2C_BUFFER_LENGTH")
 #include <heartRate.h>
 
 class HeartBeat : public sak::Sensor<int32_t> {

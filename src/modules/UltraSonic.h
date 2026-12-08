@@ -22,6 +22,7 @@
 */
 
 #include "../core/Core.h"
+#include "../drivers/EchoTimer.h"
 
 class UltraSonic : public sak::Sensor<float> {
     static const uint32_t PING_INTERVAL_MS = 60;
@@ -35,20 +36,10 @@ class UltraSonic : public sak::Sensor<float> {
     uint32_t pingAt = 0;          // millis() de la dernière impulsion
     uint32_t pingAtUs = 0;
 
-    // Écrits par l'interruption : volatile pour que update() voie leur valeur à jour.
-    volatile uint32_t riseUs = 0;
-    volatile uint32_t fallUs = 0;
-    volatile bool     echoDone = false;
-
-    static void IRAM_ATTR onEcho(void* arg) {
-      UltraSonic* self = static_cast<UltraSonic*>(arg);
-      if (digitalRead(self->echo)) self->riseUs = micros();
-      else { self->fallUs = micros(); self->echoDone = true; }
-    }
+    EchoTimer echoTimer;          // interruption sur ECHO (voir drivers/EchoTimer.cpp)
 
     void ping() {
-      echoDone = false;
-      riseUs = fallUs = 0;
+      echoTimer.reset();
       digitalWrite(trig, LOW);
       delayMicroseconds(2);
       digitalWrite(trig, HIGH);
@@ -62,8 +53,8 @@ class UltraSonic : public sak::Sensor<float> {
     // Fait avancer la mesure, sans jamais attendre.
     void measure() {
       if (waiting) {
-        if (echoDone && riseUs) {
-          distance = (fallUs - riseUs) * CM_PER_US;
+        if (echoTimer.ready()) {
+          distance = echoTimer.durationUs() * CM_PER_US;
           waiting = false;
         } else if (micros() - pingAtUs > ECHO_TIMEOUT_US) {
           distance = -1;           // pas d'écho : rien devant, ou capteur absent
@@ -84,11 +75,11 @@ class UltraSonic : public sak::Sensor<float> {
       pinMode(trig, OUTPUT);
       digitalWrite(trig, LOW);
       pinMode(echo, INPUT);
-      attachInterruptArg(echo, onEcho, this, CHANGE);
+      echoTimer.attach(echo);
     }
 
     ~UltraSonic() {
-      if (!failed()) detachInterrupt(echo);
+      echoTimer.detach();
     }
 
     void update() override {
