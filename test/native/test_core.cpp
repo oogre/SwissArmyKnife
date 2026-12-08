@@ -28,6 +28,9 @@ namespace stub {
   bool maxBeginOk = true;
   uint32_t maxSpeed = 0;
   std::deque<uint32_t> maxSamples;
+  // SoftwareSerial
+  std::map<int, std::deque<char> > serialIn;
+  std::map<int, std::string> serialOut;
 }
 TwoWire Wire;
 
@@ -87,6 +90,8 @@ static void reset() {
   stub::maxBeginOk = true;
   stub::maxSpeed = 0;
   stub::maxSamples.clear();
+  stub::serialIn.clear();
+  stub::serialOut.clear();
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
@@ -831,6 +836,114 @@ static void test_heartbeat() {
   CHECK_EQ(r.serialize(), "/setup/heartBeat delay=100 active=1 strob=0\n");
 }
 
+static void feed(int rx, const std::string& bytes) {
+  for (size_t n = 0; n < bytes.size(); n++) stub::serialIn[rx].push_back(bytes[n]);
+}
+
+static void test_serial_line() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/serial").addInt(16)));
+  CHECK_EQ(t.last(), "/serial/0/status 0");
+  feed(16, "$GPGGA,123\r\nhel");
+  t.clear(); r.update();
+  CHECK(t.sent.size() == 1);
+  CHECK_EQ(t.last(), "/serial/0 $GPGGA,123");           // \r retiré
+  feed(16, "lo\n");
+  r.update();
+  CHECK_EQ(t.last(), "/serial/0 hello");                 // ligne reçue en deux fois
+  CHECK_EQ(t.sent.back().signature(), "s");
+
+  std::string longLine(130, 'x');
+  feed(16, longLine + "\n");
+  t.clear(); r.update();
+  CHECK(t.sent.size() == 2);                              // 128 + 2
+  CHECK(t.sent[0].getString(0).length() == 128 && t.sent[1].getString(0).length() == 2);
+
+  r.dispatch(sak::Message("/serial/0/println").addString("hi"));
+  CHECK_EQ(t.last(), "/error /serial/0 : no TX pin : /setup/serial RX BAUD TX");
+
+  CHECK(r.dispatch(sak::Message("/setup/serial").addInt(17).addInt(115200).addInt(18)));
+  r.dispatch(sak::Message("/serial/1/print").addString("AT"));
+  r.dispatch(sak::Message("/serial/1/println").addString("+OK"));
+  CHECK(stub::serialOut[18] == "AT+OK\r\n");
+  CHECK_EQ(t.last(), "/serial/1/println/status 1");
+
+  r.dispatch(sak::Message("/serial/0/active").addInt(0));
+  feed(16, "ignored\n");
+  t.clear(); r.update();
+  CHECK(t.sent.empty());
+
+  CHECK(r.dispatch(sak::Message("/setup/serial").addInt(8)));     // broche de la flash
+  CHECK_EQ(t.last(), "/error /setup/serial : pin 8 can't be used for serial");
+  CHECK(r.dispatch(sak::Message("/setup/serial").addInt(16).addInt(9600).addInt(35)));
+  CHECK_EQ(t.last(), "/error /setup/serial : pins 16, 35 can't be used for serial");
+  CHECK_EQ(r.serialize(), "/setup/serial i:16 active=0\n/setup/serial i:17 i:115200 i:18 active=1\n");
+}
+
+// Trame RDM6300 / ID-12 : STX + 10 caractères + checksum (XOR des 5 octets) + fin
+static std::string frame(const std::string& data, const std::string& end = "\x03") {
+  int sum = 0;
+  for (size_t i = 0; i < 10; i += 2) sum ^= std::stoi(data.substr(i, 2), nullptr, 16);
+  char cs[3]; snprintf(cs, sizeof cs, "%02X", sum);
+  return std::string("\x02") + data + cs + end;
+}
+
+static void test_rfid() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/rfid").addInt(4)));
+  CHECK_EQ(t.last(), "/rfid/0/status 0");
+
+  feed(4, frame("0F00A3B4C1"));                          // format RDM6300 (fin ETX)
+  t.clear(); r.update();
+  CHECK(t.sent.size() == 1);
+  CHECK_EQ(t.last(), "/rfid/0 0F00A3B4C1");
+  stub::now += 100; feed(4, frame("0F00A3B4C1")); r.update();
+  CHECK(t.sent.size() == 1);                              // même tag encore présent : rien
+  stub::now += 400; r.update();
+  CHECK(t.sent.size() == 1);                              // 400 ms < timeout
+  stub::now += 101; r.update();
+  CHECK_EQ(t.last(), "/rfid/0 ");                        // retiré après 500 ms sans lecture
+  CHECK(t.sent.size() == 2);
+
+  // format ID-12 : STX + données + checksum + CR LF ETX, reçu en morceaux
+  std::string id12 = frame("4500B8D3A1", "\r\n\x03");
+  feed(4, id12.substr(0, 5)); t.clear(); r.update();
+  CHECK(t.sent.empty());                                  // trame incomplète : on n'attend pas
+  feed(4, id12.substr(5)); r.update();
+  CHECK_EQ(t.last(), "/rfid/0 4500B8D3A1");
+
+  // un autre tag remplace le premier : sortie puis entrée
+  stub::now += 10; feed(4, frame("1234567890")); t.clear(); r.update();
+  CHECK(t.sent.size() == 2);
+  CHECK_EQ(t.sent[0].toString(), "/rfid/0 ");
+  CHECK_EQ(t.sent[1].toString(), "/rfid/0 1234567890");
+
+  // checksum faux, trame trop courte, parasites : ignorés
+  stub::now += 10;
+  std::string bad = frame("1111111111"); bad[11] = (bad[11] == '0' ? '1' : '0');
+  feed(4, bad + "\x02" "12345\x03" "\x02" "ZZZZZZZZZZZZZZZZZZZZ\x03");
+  t.clear(); r.update();
+  CHECK(t.sent.empty());
+
+  // lecteur sans checksum, ancien format (LF puis 10 caractères puis CR)
+  stub::now += 1000; r.update();                         // le tag précédent sort
+  feed(4, "\nABCDEF1234\r");
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/rfid/0 ABCDEF1234");
+
+  r.dispatch(sak::Message("/rfid/0/timeout").addInt(2000));
+  CHECK_EQ(r.serialize(), "/setup/rfid i:4 timeout=2000 active=1\n");
+}
+
+static void test_soft_serial_shared_limit() {
+  reset(); FakeTransport t; sak::Router r(t);
+  for (int n = 0; n < 5; n++) r.dispatch(sak::Message("/setup/rfid").addInt(12 + n));
+  for (int n = 0; n < 3; n++) r.dispatch(sak::Message("/setup/serial").addInt(25 + n));
+  CHECK(r.size() == 8);
+  CHECK(r.dispatch(sak::Message("/setup/rfid").addInt(32)));
+  CHECK_EQ(t.last(), "/error /setup/rfid : no software serial left (8/8 used)");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -844,13 +957,15 @@ static void test_describe() {
     if (t.sent[n].address == "/describe/type") types++;
     if (t.sent[n].address == "/describe/resource") {
       resources++;
-      CHECK_EQ(t.sent[n].toString(), "/describe/resource PWM channel 0 8");
+      String line = t.sent[n].toString();
+      CHECK(line == "/describe/resource PWM channel 0 8" || line == "/describe/resource software serial 0 8");
     }
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
-  // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat, display_test
-  CHECK(types == 17);
-  CHECK(resources == 1);                         // partagée par 3 types : listée une seule fois
+  // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat,
+  // serial, rfid, display_test
+  CHECK(types == 19);
+  CHECK(resources == 2);                         // PWM channel, software serial : chacune une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
     if (t.sent[n].toString() == "/describe/type servo i 8 PWM channel") servoLine = true;
@@ -891,6 +1006,9 @@ int main() {
   test_i2c_burn_roundtrip();
   test_moving_average();
   test_heartbeat();
+  test_serial_line();
+  test_rfid();
+  test_soft_serial_shared_limit();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

@@ -3,7 +3,6 @@
 
 
 #include "UltraSonic.h"
-#include "RFID.h"
 #include "TempHumidity.h"
 #include "Strip.h"
 

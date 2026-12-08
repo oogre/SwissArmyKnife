@@ -322,30 +322,6 @@ void setup() {
     });
   }
 
-  { // RFID
-    /*
-      RFID SENSOR
-      -> /setup/rfid [PIN]
-      <- /rfid/status id
-      <- /rfid/tag/id VALUE
-      <- /rfid/onLeave/id VALUE
-    */
-    IN com.onMessage("/setup/rfid", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::RFID(msg.getInt(0), {
-          [](Devices::Base * device, String value) {
-            EasyOsc::MessageOSC("/rfid/" + String(device->getN()) + "/tag/" + String(device->getN())).add(value).send(&com);
-          }
-        }, {
-          [](Devices::Base * device, String value) {
-            EasyOsc::MessageOSC("/rfid/" + String(device->getN()) + "/tag/" + String(device->getN())).add("").send(&com);
-          }
-        }));
-        OUT EasyOsc::MessageOSC("/rfid/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-      }
-    });
-  }
-  
   { // TempHumidity
     /*
       TempHumidity SENSOR
@@ -506,8 +482,9 @@ void setup() {
           /*TODO*/
           break;
         case Devices::Base::TYPE::SOFT_SERIAL :
-          /*TODO*/
-        break;
+          /* l'ancien RFID s'enregistrait ainsi, sans sa broche : impossible
+             à recréer. Refaire le setup puis /burn après la mise à jour. */
+          break;
         case Devices::Base::TYPE::MPU9250 : // "type"
           router.restore("/setup/mpu9250");
           break;
@@ -522,8 +499,8 @@ void setup() {
           router.restore("/setup/display");
           break;
         case Devices::Base::TYPE::RFID :
-          /*TODO*/
-        break;
+          /* jamais écrit : l'ancien RFID s'enregistrait comme SOFT_SERIAL */
+          break;
         case Devices::Base::TYPE::ACCELEROMETER : // "type"
           router.restore("/setup/accel");
           break;

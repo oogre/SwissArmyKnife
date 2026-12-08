@@ -25,5 +25,7 @@
 #include "MPU9250.h"
 #include "Accelerometer.h"
 #include "HeartBeat.h"
+#include "SerialLine.h"
+#include "RFID.h"
 
 #endif

@@ -198,18 +198,32 @@ Touch sensor are available on (PIN_NUM) : 4, 12, 13, 14, 15, 27, 32, 33</br>
 
 ### RFID
 
-RFID sensor are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-(VALUE) will depend on TAG enter and leave the reader
+Lecteur RFID 125 kHz série (RDM6300, ID-12LA, ID-20LA…) : seule sa sortie TX est branchée, sur (PIN_NUM) de l'ESP.</br>
+RFID and Serial share 8 software serial ports.</br>
+Le checksum est vérifié quand le lecteur l'envoie. Une trame incomplète ou fausse est ignorée.
 
 | i/o 	| OSC Address 	     | DATA   	                  | Description                         	             |
 |-----	|-------------	     |--------	                  |-------------------------------------	             |
-| ->  	| /setup/rfid        | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a rfid sensor (SofSerial)|
+| ->  	| /setup/rfid        | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a rfid sensor |
 | <-  	| /rfid/(ID)/status 	     | (ID) Integer               | ESP confirms by reply the (ID) of this rfid sensor   |
-| <-  	| /rfid/tag/(ID) 	 | (VALUE) String             | Send when RFID TAG enter the reader                  |
-| <-  	| /rfid/tag/(ID) 	 |                            | Send when RFID TAG leave the reader                  |
-| ->  	| /rfid/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /rfid/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| <-  	| /rfid/(ID) 	 | (TAG) String             | sent when a TAG enters the reader (10 characters)                 |
+| <-  	| /rfid/(ID) 	 | "" String               | sent when the TAG leaves the reader                  |
+| ->  	| /rfid/(ID)/timeout 	| (MS) Integer          | time without reading before the TAG is considered gone (default 500, saved by /burn)          |
+| ->  	| /rfid/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+
+### Serial
+
+Port série logiciel générique, pour tout module qui envoie du texte ligne par ligne (GPS, lecteur de codes-barres, autre carte…).</br>
+Serial and RFID share 8 software serial ports.
+
+| i/o 	| OSC Address 	     | DATA   	                  | Description                         	             |
+|-----	|-------------	     |--------	                  |-------------------------------------	             |
+| ->  	| /setup/serial        | (RX) Integer [(BAUD) Integer [(TX) Integer]] | BAUD default 9600 ; without TX : receive only |
+| <-  	| /serial/(ID)/status 	     | (ID) Integer               | ESP confirms by reply the (ID) of this serial port   |
+| <-  	| /serial/(ID) 	 | (LINE) String             | each line received (\r ignored, lines over 128 characters are split)                 |
+| ->  	| /serial/(ID)/print 	| (TEXT) String          | send TEXT (TX needed)          |
+| ->  	| /serial/(ID)/println 	| (TEXT) String          | send TEXT followed by \r\n (TX needed)          |
+| ->  	| /serial/(ID)/active 	| (ACTIVE) Integer         |  0 : ignore received data 1 : read           |
 
 ### Temperature Humidity
 
