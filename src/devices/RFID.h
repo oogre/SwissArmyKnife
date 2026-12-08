@@ -19,7 +19,7 @@ namespace Devices {
         RFID(uint8_t rx, RunHandler<String> onEnter = {[](Base * target, String value) {}}, RunHandler<String> onLeave = {[](Base * target, String value) {}})
         : onEnter(onEnter),
             onLeave(onLeave),
-            SoftSerial(rx, 2400, RFID::readSerial, {
+            SoftSerial(rx, 9600, RFID::readSerial, {
         RFID::onUpdate
         })
         {
@@ -66,27 +66,28 @@ namespace Devices {
             int  val = 0;
             char code[10];
             String tag = "";
-
             if (serial->available() > 0) {         // If data available from reader
+                
                 if ((val = serial->read()) == 10) {  // Check for header
-                bytesread = 0;
-                while (bytesread < 10) {              // Read 10 digit code
-                    if ( serial->available() > 0) {
-                    val = serial->read();
-                    if ((val == 10) || (val == 13)) { // If header or stop bytes before the 10 digit reading
-                        break;                         // Stop reading
+                    bytesread = 0;
+                    while (bytesread < 10) {              // Read 10 digit code
+                        if ( serial->available() > 0) {
+                        val = serial->read();
+                        if ((val == 10) || (val == 13)) { // If header or stop bytes before the 10 digit reading
+                            break;                         // Stop reading
+                        }
+                        code[bytesread] = val;           // Add the digit
+                        bytesread++;                     // Ready to read next digit
+                        }
                     }
-                    code[bytesread] = val;           // Add the digit
-                    bytesread++;                     // Ready to read next digit
+                    if (bytesread == 10) {               // If 10 digit read is complete
+                        for (int x = 0; x < 10; x++)       //Copy the Chars to a String
+                        {
+                        tag += code[x];
+                        }
+                        serial->flush();
                     }
-                }
-                if (bytesread == 10) {               // If 10 digit read is complete
-                    for (int x = 0; x < 10; x++)       //Copy the Chars to a String
-                    {
-                    tag += code[x];
-                    }
-                    serial->flush();
-                }
+                    Serial.println(val);
                 }
             }
             return tag;

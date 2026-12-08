@@ -282,6 +282,135 @@ void setup() {
     });
   }
 
+
+  { // LCD I2C // HD44780-based LCD displays // https://registry.platformio.org/libraries/diyables/DIYables%20LCD%20I2C
+    // Broches par défaut : GPIO 21 (SDA) et GPIO 22 (SCL) sur un ESP32 classique (à vérifier sur les variantes comme S3, C3 ou C6).
+    /*
+      OUTPUT
+      -> /setup/LCD
+      <- /LCD/status id
+      -> /LCD/id/run [VALUE (0 is LOW larger is HIGH)]
+    */
+    IN com.onMessage("/setup/LCD", "", {
+      [](OSCMessage & msg) {
+        auto device = addDevice(new Devices::LCD_I2C());
+        uint8_t id = device->getID();
+        OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/clear", "", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->clear();
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/clear/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/clear", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->clear(msg.getInt(0));
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/clear/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/home", "", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->home();
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/home/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/display", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->display(msg.getInt(0)==1);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/display/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/backlight", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->backlight(msg.getInt(0)==1);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/backlight/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/setCursor", "ii", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->setCursor(msg.getInt(0), msg.getInt(1));
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/setCursor/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/setCursor", "ii", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->setCursor(msg.getInt(0), msg.getInt(1));
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/setCursor/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/cursor", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->cursor(msg.getInt(0)==1);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/cursor/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/blink", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->blink(msg.getInt(0)==1);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/blink/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/print", "s", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            char * buffer;
+            msg.getString(0, buffer) ;
+            device->print(buffer);
+            delete buffer;
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/print/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/textDir", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            if(msg.getInt(0) == 0 ){
+              device->textDir(Devices::LCD_I2C::TEXT_DIRECTION::LEFT_RIGHT);
+            }else if(msg.getInt(0) == 1 ){
+              device->textDir(Devices::LCD_I2C::TEXT_DIRECTION::RIGHT_LEFT);
+            }
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/textDir/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/autoscroll", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->autoscroll(msg.getInt(0)==1);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/autoscroll/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/drawProgressBar", "i", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->drawProgressBar(msg.getInt(0));
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/drawProgressBar/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/drawProgressBar", "ii", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            device->drawProgressBar(msg.getInt(0), msg.getInt(1));
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/drawProgressBar/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+        IN com.onMessage("/LCD/" + String(device->getN()) + "/isConnected", "", {
+          [id](OSCMessage & msg) {
+            auto device = getDevice<Devices::LCD_I2C>(id);
+            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/isConnected/status").add(device->isConnected()).send(&com).toString();
+          }
+        });
+      }
+    });
+  }
+
   { // ENCODER
     /*
       ENCODER
@@ -977,6 +1106,9 @@ void setup() {
         case Devices::Base::TYPE::HEARTBEAT :
           OUT EasyOsc::MessageOSC("/setup/heartBeat").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
           break;
+        case Devices::Base::TYPE::LCD_I2C :
+          OUT EasyOsc::MessageOSC("/setup/LCD").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+          break;          
         case Devices::Base::TYPE::NONE :
           /*TODO*/
           break;

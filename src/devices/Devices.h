@@ -18,6 +18,7 @@
 #include "Accelerometer.h"
 #include "Strip.h"
 #include "PolyButton.h"
+#include "LCD_I2C.h"
 
 std::vector<std::shared_ptr<Devices::Base>> devices;
 
