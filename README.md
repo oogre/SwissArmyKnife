@@ -2,23 +2,14 @@
 SwissArmyKnife est une Firmware ESP32, c'est une boite à outils pensée pour les étudiants en Arts Numériques de l'ESA stLuc Bruxelles. Il leur permet de développer des projets interactif sans devoir écrire de code C/C++ pour interconnecter des capteurs à leurs ordinateurs et Godot ou Chataigne.
 
 ## Install
-This code depends on multiple libraries :  
-> * Adafruit BusIO
-> * Adafruit GFX Library
-> * Adafruit SSD1306
-> * Adafruit Unified Sensor
-> * DHT sensor library
-> * EasyOsc
-> * ESP32 ESP32S2 AnalogWrite
-> * EspSoftwareSerial
 
-### With Arduino IDE
-Install all in once! Clone this repository. Then unzip file *SwissArmyKnife.zip* copy everything inside the folder : *drop_content_to_arduino_Libraries* and paste them to *~/Documents/Arduino/libraries*</br>
-Open *File/Exemples/SwissArmyKnife/exemple/SwissArmyKnife* then upload on your ESP32 board.
+Le firmware s'installe avec **PlatformIO** (extension VS Code ou ligne de commande). Les bibliothèques nécessaires sont listées dans `platformio.ini` et installées automatiquement à la première compilation.
 
-### With Plateformio
-Clone this repository. Then import the main folder with the Plateformio tools. Enjoy ;)
+1. Cloner ce dépôt.
+2. Ouvrir le dossier avec PlatformIO.
+3. Brancher l'ESP32 et lancer **Upload** (ou `pio run -e esp32dev -t upload`).
 
+Pour vérifier le noyau sans carte : `./test/native/run.sh`.
 
 ## Default WiFi Configuration
 
