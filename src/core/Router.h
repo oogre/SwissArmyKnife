@@ -2,20 +2,23 @@
 #define SAK_CORE_ROUTER_H
 
 /*
-  Router : reçoit tous les messages OSC et les distribue aux composants.
+  Router : reçoit tous les messages OSC.
 
+    commandes système           adresses fixes déclarées avec on() : réglages
+                                réseau, /burn, /restart… (voir system/SystemCommands.h)
     /setup/<type> [args]        crée un composant   -> /<type>/<n>/status n
     /<type>/<n>/<param|cmd>     règle / commande un composant
     /<type>/last/<param|cmd>    idem, sur le dernier composant créé de ce type
-    /describe                   liste les types disponibles
+    /describe                   liste tout ce que la carte comprend
+                                -> /describe/command <adresse> <signature> <aide>
                                 -> /describe/type <nom> <signature> <max> <ressource ou "">
                                 -> /describe/resource <nom> <utilisé> <capacité>
 
   Les erreurs sont renvoyées en OSC : /error "message"
   (au lieu d'un throw qui redémarrait l'ESP).
 
-  dispatch() renvoie false quand le message ne concerne pas un type
-  enregistré : main.cpp le laisse alors aux handlers historiques.
+  dispatch() renvoie false quand l'adresse n'est ni une commande système,
+  ni un composant : main.cpp répond alors /error "adresse inconnue".
 
   Persistance (/burn) : une ligne par composant, qui rejoue simplement
   son message de setup, ses paramètres, puis ses commandes persistantes :
@@ -24,6 +27,7 @@
 */
 
 #include <memory>
+#include <functional>
 #include "Registry.h"
 
 namespace sak {
@@ -32,9 +36,63 @@ namespace sak {
     public :
       explicit Router(Transport& transport) : transport(transport) {}
 
+      /* ---- commandes système (adresse fixe) ---- */
+
+      struct Command {
+        String address;
+        String signature;
+        String help;
+        std::function<void(const Message&)> run;
+      };
+
+      // Plusieurs commandes peuvent partager une adresse avec des signatures différentes.
+      void on(const String& address, const char* signature, const char* help, std::function<void(const Message&)> run) {
+        std::vector<String> parts = splitPath(address);
+        if (parts.size() == 2 && parts[0] == "setup" && DeviceType::find(parts[1])) {
+          _conflicts.push_back(address + " : also the name of a component type, the command wins");
+        }
+        Command c; c.address = address; c.signature = signature; c.help = help; c.run = run;
+        _commands.push_back(c);
+      }
+
+      // Problèmes de déclaration détectés au démarrage (à afficher sur le port série).
+      const std::vector<String>& conflicts() const { return _conflicts; }
+
+      // Une ligne par adresse comprise, pour le port série au démarrage.
+      std::vector<String> help() const {
+        std::vector<String> lines;
+        for (size_t n = 0; n < _commands.size(); n++) {
+          const Command& c = _commands[n];
+          lines.push_back(c.address + " \"" + c.signature + "\"  " + c.help);
+        }
+        lines.push_back("/describe \"\"  " + String("list everything over OSC"));
+        // Le registre est dans l'ordre inverse des #include : on le remet à l'endroit.
+        std::vector<String> types;
+        for (DeviceType* t = DeviceType::head(); t; t = t->next) {
+          types.insert(types.begin(), "/setup/" + String(t->name) + " \"" + t->signature + "\"");
+        }
+        lines.insert(lines.end(), types.begin(), types.end());
+        return lines;
+      }
+
+      void send(const Message& message) { transport.send(message); }
+
       bool dispatch(const Message& message) {
         std::vector<String> parts = splitPath(message.address);
         if (parts.empty()) return false;
+
+        String expected = "";
+        for (size_t n = 0; n < _commands.size(); n++) {
+          Command& c = _commands[n];
+          if (c.address != message.address) continue;
+          if (message.matches(c.signature)) { c.run(message); return true; }
+          String quoted = "\"" + c.signature + "\"";
+          expected = expected.length() ? expected + " or " + quoted : quoted;
+        }
+        if (expected.length()) {
+          error(message.address + " : " + expected + " needed, \"" + message.signature() + "\" received");
+          return true;
+        }
 
         if (parts.size() == 1 && parts[0] == "describe") {
           describe();
@@ -187,6 +245,8 @@ namespace sak {
     private :
       Transport& transport;
       std::vector<std::unique_ptr<Device> > devices;
+      std::vector<Command> _commands;
+      std::vector<String>  _conflicts;
 
       Device* setup(DeviceType* type, const Message& message, bool sendStatus) {
         if (!message.matches(type->signature)) {
@@ -224,6 +284,12 @@ namespace sak {
       }
 
       void describe() {
+        for (size_t n = 0; n < _commands.size(); n++) {
+          transport.send(Message("/describe/command")
+                         .addString(_commands[n].address)
+                         .addString(_commands[n].signature)
+                         .addString(_commands[n].help));
+        }
         for (DeviceType* t = DeviceType::head(); t; t = t->next) {
           transport.send(Message("/describe/type")
                          .addString(t->name)

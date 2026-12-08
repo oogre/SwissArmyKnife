@@ -22,6 +22,7 @@
 #define DEVICE_HOSTNAME "knife"
 #endif
 #include "modules/Modules.h"   // tous les composants (voir docs/AJOUTER_UN_COMPOSANT.md)
+#include "system/SystemCommands.h"
 
 #define OUT Serial<<"<- "<<
 #define IN Serial<<"-> "<<
@@ -74,8 +75,23 @@ sak::Message fromOsc(OSCMessage & msg) {
   return m;
 }
 
+// La mémoire de l'ESP32 (NVS), vue par le noyau comme un sak::Settings.
+struct PreferencesSettings : sak::Settings {
+  Preferences& prefs;
+  explicit PreferencesSettings(Preferences& p) : prefs(p) {}
+  String   getString(const char* k, const String& d) override { return prefs.getString(k, d); }
+  void     putString(const char* k, const String& v) override { prefs.putString(k, v); }
+  uint32_t getUInt(const char* k, uint32_t d) override       { return prefs.getUInt(k, d); }
+  void     putUInt(const char* k, uint32_t v) override       { prefs.putUInt(k, v); }
+  uint8_t  getUChar(const char* k, uint8_t d) override       { return prefs.getUChar(k, d); }
+  void     putUChar(const char* k, uint8_t v) override       { prefs.putUChar(k, v); }
+  void     remove(const char* k) override                    { prefs.remove(k); }
+  void     clear() override                                  { prefs.clear(); }
+};
+
 EasyOscTransport transport;
 sak::Router router(transport);
+PreferencesSettings settings(prefs);
 
 void setup() {
   Serial.begin(115200);
@@ -125,201 +141,23 @@ void setup() {
     return true;
   });
   
-  /* ON RECEIVING VALID OSC MESSAGE BLINK BUILTIN_LED
-     + transmet le message au Router (composants du dossier modules/).
-     Si le Router ne le connaît pas, EasyOsc le passe ensuite aux handlers ci-dessous. */
+  /* Tous les messages OSC passent par le Router : commandes système
+     (system/SystemCommands.h) puis composants (modules/).
+     La LED de la carte clignote à chaque message reçu. */
   IN com.onMessage("*", {
     [](OSCMessage & msg) {
       pinMode(2, OUTPUT);
       digitalWrite(2, !digitalRead(2));
-      router.dispatch(fromOsc(msg));
+      sak::Message m = fromOsc(msg);
+      if (!router.dispatch(m)) {
+        router.error(m.address + " : unknown address (send /describe for the list)");
+      }
     }
   });
 
-  { // NETWORK
-    /*
-        -> /setup/SSID [SSID]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/SSID", "s", {
-      [](OSCMessage & msg) {
-        char buffer[64];
-        msg.getString(0, buffer, 64);
-        prefs.putString("SSID", String(buffer));
-      }
-    });
+  sak::installSystemCommands(router, settings, []() { ESP.restart(); }, wait);
 
-    /*
-        -> /setup/PWD [PWD]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/PWD", "s", {
-      [](OSCMessage & msg) {
-        char buffer[64];
-        msg.getString(0, buffer, 64);
-        prefs.putString("PWD", String(buffer));
-      }
-    });
-
-    /*
-        -> /setup/hostname [hostname]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/hostname", "s", {
-      [](OSCMessage & msg) {
-        char buffer[64];
-        msg.getString(0, buffer, 64);
-        prefs.putString("hostname", String(buffer));
-      }
-    });
-
-    /*
-        -> /setup/inPort [inPort]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/inPort", "i", {
-      [](OSCMessage & msg) {
-        uint32_t inPort = msg.getInt(0);
-        prefs.putUInt("inPort", inPort);
-      }
-    });
-
-    /*
-        -> /setup/outPort [outPort]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/outPort", "i", {
-      [](OSCMessage & msg) {
-        uint32_t outPort = msg.getInt(0);
-        prefs.putUInt("outPort", outPort);
-      }
-    });
-
-    /*
-        -> /setup/outIP [byte0 byte2 byte3 byte4]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/outIP", "iiii", {
-      [](OSCMessage & msg) {
-        uint8_t A = msg.getInt(0);
-        uint8_t B = msg.getInt(1);
-        uint8_t C = msg.getInt(2);
-        uint8_t D = msg.getInt(3);
-        prefs.putUInt("outIP", (uint32_t)IPAddress(A, B, C, D));
-      }
-    });
-
-    /*
-        -> /setup/localIP [byte0 byte2 byte3 byte4]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/localIP", "iiii", {
-      [](OSCMessage & msg) {
-        uint8_t A = msg.getInt(0);
-        uint8_t B = msg.getInt(1);
-        uint8_t C = msg.getInt(2);
-        uint8_t D = msg.getInt(3);
-        prefs.putUInt("localIP", (uint32_t)IPAddress(A, B, C, D));
-      }
-    });
-  
-    /*
-        -> /setup/gateway [byte0 byte2 byte3 byte4]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/gateway", "iiii", {
-      [](OSCMessage & msg) {
-        uint8_t A = msg.getInt(0);
-        uint8_t B = msg.getInt(1);
-        uint8_t C = msg.getInt(2);
-        uint8_t D = msg.getInt(3);
-        prefs.putUInt("gateway", (uint32_t)IPAddress(A, B, C, D));
-      }
-    });
-
-    /*
-        -> /setup/subnet [byte0 byte2 byte3 byte4]
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/subnet", "iiii", {
-      [](OSCMessage & msg) {
-        uint8_t A = msg.getInt(0);
-        uint8_t B = msg.getInt(1);
-        uint8_t C = msg.getInt(2);
-        uint8_t D = msg.getInt(3);
-        prefs.putUInt("subnet", (uint32_t)IPAddress(A, B, C, D));
-      }
-    });
-
-    /*
-        -> /setup/conType [conType] 0 : ACCESS_POINT, 1 : REGULAR_WIFI, 2 : USB_SERIAL
-        it will be available at next startup
-    */
-    IN com.onMessage("/setup/conType", "i", {
-      [](OSCMessage & msg) {
-        uint8_t conType = msg.getInt(0);
-        prefs.putUChar("conType", conType);
-      }
-    });
-  }
-  
-  { // TOOLS
-    /*
-      -> /setup/wait [wait]
-    */
-    IN com.onMessage("/setup/wait", "i", {
-      [](OSCMessage & msg) {
-        wait = msg.getInt(0);
-        prefs.putUInt("wait", wait);
-      }
-    });
-
-    /*
-        -> /reset
-        reset esp connection conf and restart
-    */
-    IN com.onMessage("/reset", "", {
-      [](OSCMessage & msg) {
-        prefs.clear();
-        ESP.restart();
-      }
-    });
-    
-    /*
-        -> /setup/restart
-        restart the esp32
-    */
-    IN com.onMessage("/restart", "", {
-      [](OSCMessage & msg) {
-        ESP.restart();
-      }
-    });
-  }
-  
-  { // burn
-    /*
-        -> /burn
-        sauvegarde les composants déclarés : une ligne par composant, qui rejoue
-        son /setup, ses paramètres et ses commandes persistantes
-        (ex. "/setup/potentiometer i:34 delay=20 active=1 strob=0")
-    */
-    IN com.onMessage("/burn", "", {
-      [](OSCMessage & msg) {
-        prefs.putString("burn", router.serialize());
-      }
-    });
-
-    /*
-        -> /clear
-        efface la sauvegarde et redémarre
-    */
-    IN com.onMessage("/clear", "", {
-      [](OSCMessage & msg) {
-        prefs.remove("burn");
-        ESP.restart();
-      }
-    });
-
+  { // composants sauvegardés par /burn
     String burned = prefs.getString("burn", "");
     if (burned != "") {
       Serial.println("***************** BURNED ******************");
@@ -334,8 +172,9 @@ void setup() {
     }
   }
 
-  Serial.println(com.toString());
-
+  Serial.println("***************** OSC ******************");
+  for (const String& line : router.help()) { IN line + "\n"; }
+  for (const String& problem : router.conflicts()) { OUT "/error " + problem + "\n"; }
 }
 
 void loop() {

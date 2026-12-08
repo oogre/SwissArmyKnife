@@ -7,6 +7,7 @@
 #include "Arduino.h"
 #include "core/Core.h"
 #include "modules/Modules.h"
+#include "system/SystemCommands.h"
 
 namespace stub {
   uint32_t now = 0;
@@ -1107,6 +1108,117 @@ static void test_strip() {
   CHECK_EQ(t.last(), "/error /setup/strip : not enough memory for 1000 LEDs");
 }
 
+// Mémoire persistante en RAM, pour tester les commandes système.
+struct FakeSettings : sak::Settings {
+  std::map<std::string, std::string> strings;
+  std::map<std::string, uint32_t> uints;
+  std::map<std::string, uint8_t> uchars;
+  String getString(const char* k, const String& d) override { return strings.count(k) ? String(strings[k].c_str()) : d; }
+  void putString(const char* k, const String& v) override { strings[k] = v.c_str(); }
+  uint32_t getUInt(const char* k, uint32_t d) override { return uints.count(k) ? uints[k] : d; }
+  void putUInt(const char* k, uint32_t v) override { uints[k] = v; }
+  uint8_t getUChar(const char* k, uint8_t d) override { return uchars.count(k) ? uchars[k] : d; }
+  void putUChar(const char* k, uint8_t v) override { uchars[k] = v; }
+  void remove(const char* k) override { strings.erase(k); uints.erase(k); uchars.erase(k); }
+  void clear() override { strings.clear(); uints.clear(); uchars.clear(); }
+};
+
+static void test_system_commands() {
+  reset(); FakeTransport t; sak::Router r(t); FakeSettings s;
+  int restarts = 0; uint32_t wait = 0;
+  sak::installSystemCommands(r, s, [&restarts]() { restarts++; }, wait);
+  CHECK(r.conflicts().empty());
+
+  CHECK(r.dispatch(sak::Message("/setup/SSID").addString("Brinnig")));
+  CHECK_EQ(t.last(), "/setup/SSID/status Brinnig");
+  CHECK(s.strings["SSID"] == "Brinnig");
+  r.dispatch(sak::Message("/setup/SSID").addString("United States Marine Raider stiletto"));
+  CHECK_EQ(t.last(), "/error /setup/SSID : 1 to 32 bytes, got 36");
+  CHECK(s.strings["SSID"] == "Brinnig");                 // inchangé
+  r.dispatch(sak::Message("/setup/SSID").addInt(3));
+  CHECK_EQ(t.last(), "/error /setup/SSID : \"s\" needed, \"i\" received");   // avant : ignoré sans rien dire
+
+  r.dispatch(sak::Message("/setup/PWD").addString("1234"));
+  CHECK_EQ(t.last(), "/error /setup/PWD : empty or 8 to 63 characters, got 4");
+  r.dispatch(sak::Message("/setup/PWD").addString("secret-atelier"));
+  CHECK_EQ(t.last(), "/setup/PWD/status 1");             // le mot de passe n'est pas renvoyé
+  r.dispatch(sak::Message("/setup/PWD").addString(""));
+  CHECK(s.strings["PWD"] == "");                         // vide : point d'accès ouvert
+
+  r.dispatch(sak::Message("/setup/hostname").addString("knife 2"));
+  CHECK(t.last().startsWith("/error /setup/hostname"));
+  r.dispatch(sak::Message("/setup/hostname").addString("-knife"));
+  CHECK(t.last().startsWith("/error /setup/hostname"));
+  r.dispatch(sak::Message("/setup/hostname").addString("knife-2"));
+  CHECK_EQ(t.last(), "/setup/hostname/status knife-2");
+
+  r.dispatch(sak::Message("/setup/inPort").addInt(9000));
+  CHECK(s.uints["inPort"] == 9000);
+  r.dispatch(sak::Message("/setup/outPort").addInt(70000));
+  CHECK_EQ(t.last(), "/error /setup/outPort : 1 to 65535, got 70000");
+
+  r.dispatch(sak::Message("/setup/outIP").addInt(192).addInt(168).addInt(1).addInt(20));
+  CHECK_EQ(t.last(), "/setup/outIP/status 192 168 1 20");
+  CHECK(s.uints["outIP"] == 0x1401A8C0u);                // = (uint32_t)IPAddress(192, 168, 1, 20) sur ESP32
+  r.dispatch(sak::Message("/setup/subnet").addInt(255).addInt(255).addInt(300).addInt(0));
+  CHECK_EQ(t.last(), "/error /setup/subnet : each number 0 to 255");
+  CHECK(!s.uints.count("subnet"));
+
+  r.dispatch(sak::Message("/setup/conType").addInt(1));
+  CHECK(s.uchars["conType"] == 1);                       // même type qu'avant (UChar)
+  r.dispatch(sak::Message("/setup/conType").addInt(3));
+  CHECK_EQ(t.last(), "/error /setup/conType : 0, 1 or 2, got 3");
+
+  r.dispatch(sak::Message("/setup/wait").addInt(5));
+  CHECK(wait == 5 && s.uints["wait"] == 5);              // immédiat
+
+  // /burn, /clear, /reset, /restart
+  stub::i2cPresent[0x27] = true;
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
+  r.dispatch(sak::Message("/burn"));
+  CHECK_EQ(t.last(), "/burn/status 1");
+  CHECK(s.strings["burn"] == "/setup/potentiometer i:34 delay=0 active=1 strob=0\n");
+  r.dispatch(sak::Message("/clear"));
+  CHECK(!s.strings.count("burn") && s.strings.count("SSID") && restarts == 1);
+  r.dispatch(sak::Message("/reset"));
+  CHECK(s.strings.empty() && s.uints.empty() && restarts == 2);
+  r.dispatch(sak::Message("/restart"));
+  CHECK(restarts == 3);
+
+  // les composants marchent toujours, et le reste est inconnu
+  CHECK(r.dispatch(sak::Message("/potentiometer/0/delay").addInt(10)));
+  CHECK(!r.dispatch(sak::Message("/foo")));
+  CHECK(!r.dispatch(sak::Message("/setup/foo").addInt(1)));
+}
+
+static void test_help_and_describe_commands() {
+  reset(); FakeTransport t; sak::Router r(t); FakeSettings s;
+  int restarts = 0; uint32_t wait = 0;
+  sak::installSystemCommands(r, s, [&restarts]() { restarts++; }, wait);
+  std::vector<String> lines = r.help();
+  CHECK_EQ(lines[0], "/setup/SSID \"s\"  WiFi name (1 to 32 bytes), next startup");
+  bool potentiometer = false, stepper = false, describe = false;
+  size_t potAt = 0, stripAt = 0;
+  for (size_t n = 0; n < lines.size(); n++) {
+    if (lines[n] == "/setup/potentiometer \"i\"") { potentiometer = true; potAt = n; }
+    if (lines[n] == "/setup/stepper \"ii[ii]\"") stepper = true;
+    if (lines[n] == "/setup/strip \"ii\"") stripAt = n;
+    if (lines[n].startsWith("/describe ")) describe = true;
+  }
+  CHECK(potentiometer && stepper && describe);
+  CHECK(potAt < stripAt);                                // dans l'ordre de Modules.h
+
+  t.clear();
+  r.dispatch(sak::Message("/describe"));
+  int commands = 0;
+  for (size_t n = 0; n < t.sent.size(); n++) if (t.sent[n].address == "/describe/command") commands++;
+  CHECK(commands == 15);   // SSID PWD hostname inPort outPort outIP localIP gateway subnet conType wait burn clear reset restart
+
+  // un composant qui porterait le nom d'un réglage est signalé au démarrage
+  r.on("/setup/stepper", "", "test", [](const sak::Message&) {});
+  CHECK(r.conflicts().size() == 1);
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -1175,6 +1287,8 @@ int main() {
   test_ultrasonic();
   test_temp_humidity();
   test_strip();
+  test_system_commands();
+  test_help_and_describe_commands();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

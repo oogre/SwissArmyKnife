@@ -222,6 +222,22 @@ C'est tout. Au démarrage, `/setup/light` existe, `/describe` le liste, et `/bur
 | `/light/7/delay 50` | `/error "... no light #7 ..."` |
 | `/describe` | `/describe/type light i 4` (un message par type) |
 
+## Ajouter une commande système
+
+Un réglage de la carte (pas un composant) se déclare dans `src/system/SystemCommands.h`, avec une adresse fixe :
+
+```cpp
+r->on("/setup/wait", "i", "pause in ms at each loop (0 to 1000), immediate", [r, s, ok, w](const Message& m) {
+  int32_t v = m.getInt(0);
+  if (v < 0 || v > 1000) { r->error("/setup/wait : 0 to 1000, got " + String((int)v)); return; }
+  *w = v;
+  s->putUInt("wait", v);          // mémoire persistante (Settings)
+  ok("/setup/wait", m);           // -> /setup/wait/status 5
+});
+```
+
+Le texte d'aide apparaît au démarrage sur le port série et dans `/describe`. Les commandes système sont cherchées avant les composants. Si un composant porte le nom d'un réglage (`/setup/SSID`…), le conflit est signalé au démarrage.
+
 ## Tester sans ESP32
 
 ```sh

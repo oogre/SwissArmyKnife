@@ -38,38 +38,40 @@ Le nom n'est retiré de la liste que si l'upload réussit. Il est alors noté da
 
 ## WiFi Configuration
 
-Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persistent donc après redémarrage. Pour revenir à la configuration par défaut, connecte la PIN4 au GND durant l'allumage.
-
+Les réglages réseau sont gardés dans la mémoire de l'ESP : ils persistent après un redémarrage et s'appliquent **au prochain démarrage** (`/restart`). Chaque valeur est vérifiée : une valeur acceptée est confirmée par `<adresse>/status`, une valeur refusée renvoie `/error`. Pour revenir aux réglages par défaut, relier la broche 4 au GND pendant l'allumage, ou envoyer `/reset`.
 
 | i/o 	| OSC Address 	    | DATA   	                        | Description                         	|
 |-----	|-------------	    |--------	                        |-------------------------------------	|
-| ->  	| *           	    | *      	                        | every OSC command strob LED-BUILTIN 	|
-| ->  	| /setup/SSID 	    | String                            | set WiFi name (default:name of a blade)|
-| ->  	| /setup/PWD  	    | String 	                        | set WiFi password  (default:)  	    |
-| ->  	| /setup/hostname  	| String 	                        | set Hostname (default:swissArmyKnife) |
-| ->    | /setup/inPort     | Integer                           | set input port (default:8888)         |
-| ->    | /setup/outPort    | Integer                           | set output port (default:9999)        |
-| ->    | /setup/outIP      | Integer Integer Integer Integer   | set output IP (default:192.168.4.255) |
-| ->    | /setup/localIP    | Integer Integer Integer Integer   | set local IP (default:192.168.4.1)    |
-| ->    | /setup/gateway    | Integer Integer Integer Integer   | set gateway IP (default:192.168.4.1)  |
-| ->    | /setup/subnet     | Integer Integer Integer Integer   | set subnet IP (default:255.255.255.0) |
-| ->    | /setup/conType    | Integer                           | (0) : Access Point (1) : Regular WiFi (default:0) |
-| ->    | /setup/wait       | Integer                           | use to slow down the loop with a delay|
-| ->    | /setup/default    |                                   | reset configuration to default        |
-| ->    | /restart          |                                   | restart ESP to valid WiFi conf        |
-
-
+| ->  	| *           	    | *      	                        | every OSC message blinks LED_BUILTIN 	|
+| ->  	| /setup/SSID 	    | String                            | WiFi name, 1 to 32 bytes (default : the board name, see upload.mjs) |
+| ->  	| /setup/PWD  	    | String 	                        | WiFi password : empty (open) or 8 to 63 characters (default : empty) |
+| ->  	| /setup/hostname  	| String 	                        | network name : letters, digits and - (default : the board name, or knife) |
+| ->    | /setup/inPort     | Integer                           | input port 1 to 65535 (default : 8888)         |
+| ->    | /setup/outPort    | Integer                           | output port 1 to 65535 (default : 9999)        |
+| ->    | /setup/outIP      | Integer Integer Integer Integer   | output IP (default : 192.168.4.255) |
+| ->    | /setup/localIP    | Integer Integer Integer Integer   | local IP (default : 192.168.4.1)    |
+| ->    | /setup/gateway    | Integer Integer Integer Integer   | gateway IP (default : 192.168.4.1)  |
+| ->    | /setup/subnet     | Integer Integer Integer Integer   | subnet mask (default : 255.255.0.0) |
+| ->    | /setup/conType    | Integer                           | (0) : Access Point (1) : existing WiFi (2) : USB serial (default : 0) |
+| <-    | /setup/(SETTING)/status | the accepted value          | confirms the setting (the password is never sent back : 1) |
+| ->    | /setup/wait       | Integer                           | pause 0 to 1000 ms at each loop, immediate |
+| ->    | /reset            |                                   | erase ALL settings (network, saved components) and restart |
+| ->    | /restart          |                                   | restart the ESP (applies the network settings) |
 
 ## Messages communs
 
 | i/o 	| OSC Address 	    | DATA   	                        | Description                         	|
 |-----	|-------------	    |--------	                        |-------------------------------------	|
-| ->    | /describe         |                                   | liste les composants disponibles |
+| ->    | /describe         |                                   | liste tout ce que la carte comprend |
+| <-    | /describe/command | (ADDRESS) String (ARGS) String (HELP) String | un message par commande système (réglages, /burn…) |
 | <-    | /describe/type    | (NAME) String (ARGS) String (MAX) Integer (RESOURCE) String | un message par type de composant ; (RESOURCE) vide si aucune ressource partagée |
 | <-    | /describe/resource | (NAME) String (USED) Integer (CAPACITY) Integer | une ressource matérielle partagée entre plusieurs types (ex. "PWM channel" 3 8) |
-| <-    | /error            | (MESSAGE) String                  | erreur lisible (mauvais arguments, trop de composants, composant inconnu…) |
+| <-    | /error            | (MESSAGE) String                  | erreur lisible (mauvais arguments, adresse inconnue, trop de composants…) |
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
+| <-    | /burn/status      | (COUNT) Integer                   | nombre de composants sauvegardés |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
+
+Au démarrage, le moniteur série (115200 bauds) affiche la liste complète des adresses comprises, avec leurs arguments : la même information que `/describe`.
 
 Pour tous les composants, un paramètre (`delay`, `active`, `strob`, `brightness`…) envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
 
