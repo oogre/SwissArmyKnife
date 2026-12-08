@@ -3,9 +3,8 @@
 #include <Preferences.h>
 #include "Tools.h"
 #include <EasyOsc.h>
-#include "devices/Devices.h"   // composants à l'ancien format (en attente de migration)
 #include "core/Core.h"
-#include "modules/Modules.h"   // composants au nouveau format
+#include "modules/Modules.h"   // tous les composants (voir docs/AJOUTER_UN_COMPOSANT.md)
 
 #define OUT Serial<<"<- "<<
 #define IN Serial<<"-> "<<
@@ -283,22 +282,19 @@ void setup() {
   { // burn
     /*
         -> /burn
-        record devices config over reboot
+        sauvegarde les composants déclarés : une ligne par composant, qui rejoue
+        son /setup, ses paramètres et ses commandes persistantes
+        (ex. "/setup/potentiometer i:34 delay=20 active=1 strob=0")
     */
     IN com.onMessage("/burn", "", {
       [](OSCMessage & msg) {
-        String _devices = "";
-        for (auto device : devices) {
-          _devices += device->toString() + "\n";
-        }
-        _devices += router.serialize();   // nouveau format : une ligne "/setup/..." par composant
-        prefs.putString("burn", _devices);
+        prefs.putString("burn", router.serialize());
       }
     });
 
     /*
         -> /clear
-        destroy devices config over reboot
+        efface la sauvegarde et redémarre
     */
     IN com.onMessage("/clear", "", {
       [](OSCMessage & msg) {
@@ -308,125 +304,16 @@ void setup() {
     });
 
     String burned = prefs.getString("burn", "");
-    Serial.println(burned);
-    if(burned != ""){
+    if (burned != "") {
       Serial.println("***************** BURNED ******************");
-
+      Serial.println(burned);
       int lines = Tools::countChar(burned, '\n');
-      for(int i = 0 ; i < lines ; i ++){
+      for (int i = 0; i < lines; i++) {
         String line = Tools::getString(burned, '\n', i);
-        if (line.startsWith("/")) {      // nouveau format, rejoué directement (sans loopBack)
-          router.restore(line);
-          continue;
-        }
-        int items = Tools::countChar(line, ' ');
-        int type = Tools::getString(line, ' ', 0).toInt();
-        switch (type)
-        {
-        case Devices::Base::TYPE::ULTRA_SONIC : // "type trig echo active"
-          router.restore("/setup/dist i:" + Tools::getString(line, ' ', 1)
-                         + " i:" + Tools::getString(line, ' ', 2)
-                         + " active=" + Tools::getString(line, ' ', 3));
-          break;
-        /* Anciennes sauvegardes de composants migrés vers modules/ :
-           on les convertit au nouveau format. */
-        case Devices::Base::TYPE::BUTTON : // "type pin mode delay active"
-          if (items > 4) {
-            /* L'ancien PolyButton s'enregistrait aussi comme BUTTON :
-               "type pin0 … pin15 delay active" (broches inutilisées = 0) */
-            String converted = "/setup/polyButton delay=" + Tools::getString(line, ' ', 17)
-                             + " active=" + Tools::getString(line, ' ', 18);
-            for (uint8_t p = 1; p <= 16; p++) {
-              String pin = Tools::getString(line, ' ', p);
-              if (pin.toInt() != 0) converted += " +add,i:" + pin;
-            }
-            router.restore(converted);
-            break;
-          }
-          router.restore(String(INPUT_PULLUP == Tools::getString(line, ' ', 2).toInt() ? "/setup/input_pullup" : "/setup/input")
-                         + " i:" + Tools::getString(line, ' ', 1)
-                         + " delay=" + Tools::getString(line, ' ', 3)
-                         + " active=" + Tools::getString(line, ' ', 4));
-          break;
-        case Devices::Base::TYPE::DIGITAL_OUT : // "type pin"
-          if (items == 0) {
-            /* L'ancien LCD et l'ancien HeartBeat s'enregistraient par erreur comme
-               DIGITAL_OUT, sans broche. On ne peut pas savoir lequel : on ignore
-               la ligne (refaire le setup puis /burn après la mise à jour). */
-            break;
-          }
-          router.restore("/setup/output i:" + Tools::getString(line, ' ', 1));
-          break;
-        case Devices::Base::TYPE::ANALOG_IN : // "type pin delay active"
-          router.restore("/setup/potentiometer i:" + Tools::getString(line, ' ', 1)
-                         + " delay=" + Tools::getString(line, ' ', 2)
-                         + " active=" + Tools::getString(line, ' ', 3));
-          break;
-        case Devices::Base::TYPE::ENCODER : // "type DT CLK delay active"
-          router.restore("/setup/encoder i:" + Tools::getString(line, ' ', 1)
-                         + " i:" + Tools::getString(line, ' ', 2)
-                         + " delay=" + Tools::getString(line, ' ', 3)
-                         + " active=" + Tools::getString(line, ' ', 4));
-          break;
-        case Devices::Base::TYPE::TOUCH : // "type pin delay active"
-          router.restore("/setup/touch i:" + Tools::getString(line, ' ', 1)
-                         + " delay=" + Tools::getString(line, ' ', 2)
-                         + " active=" + Tools::getString(line, ' ', 3));
-          break;
-        case Devices::Base::TYPE::PWM : // "type pin"
-          router.restore("/setup/PWM i:" + Tools::getString(line, ' ', 1));
-          break;
-        case Devices::Base::TYPE::SERVO : // "type pin"
-          router.restore("/setup/servo i:" + Tools::getString(line, ' ', 1));
-          break;
-        case Devices::Base::TYPE::DC_MOTO : // "type pinA pinB pinSpeed"
-          router.restore("/setup/DCmotor i:" + Tools::getString(line, ' ', 1)
-                         + " i:" + Tools::getString(line, ' ', 2)
-                         + " i:" + Tools::getString(line, ' ', 3));
-          break;
-        case Devices::Base::TYPE::HEARTBEAT :
-          /* jamais écrit : l'ancien HeartBeat s'enregistrait comme DIGITAL_OUT */
-          break;
-        case Devices::Base::TYPE::LCD_I2C :
-          router.restore("/setup/LCD");
-          break;          
-        case Devices::Base::TYPE::NONE :
-          /*TODO*/
-          break;
-        case Devices::Base::TYPE::SOFT_SERIAL :
-          /* l'ancien RFID s'enregistrait ainsi, sans sa broche : impossible
-             à recréer. Refaire le setup puis /burn après la mise à jour. */
-          break;
-        case Devices::Base::TYPE::MPU9250 : // "type"
-          router.restore("/setup/mpu9250");
-          break;
-        case Devices::Base::TYPE::TEMPERATURE_HUMIDITY :
-          /* l'ancien TempHumidity ne sauvegardait pas sa broche :
-             refaire le setup puis /burn après la mise à jour. */
-          break;
-        case Devices::Base::TYPE::STEPPER :
-          /* L'ancien Stepper ne sauvegardait que son type, sans ses broches :
-             impossible de le recréer. Les nouvelles sauvegardes sont complètes. */
-        break;
-        case Devices::Base::TYPE::OLED : // "type"
-          router.restore("/setup/display");
-          break;
-        case Devices::Base::TYPE::RFID :
-          /* jamais écrit : l'ancien RFID s'enregistrait comme SOFT_SERIAL */
-          break;
-        case Devices::Base::TYPE::ACCELEROMETER : // "type"
-          router.restore("/setup/accel");
-          break;
-        case Devices::Base::TYPE::STRIP : // "type count pin"
-          router.restore("/setup/strip i:" + Tools::getString(line, ' ', 2)
-                         + " i:" + Tools::getString(line, ' ', 1));
-          break;
-        default:
-          /*TODO*/
-        break;
-        }
+        // Les sauvegardes de l'ancien firmware (lignes qui commencent par un
+        // numéro de type) sont ignorées : refaire le setup puis /burn.
+        if (line.startsWith("/")) router.restore(line);
       }
-      Serial.println("*******************************************");
     }
   }
 
@@ -436,25 +323,9 @@ void setup() {
 
 void loop() {
   com.update();
-  for (auto device : devices) {
-    device->run();
-  }
   router.update();
 
   if(wait>0){
     delay(wait);
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -41,7 +41,7 @@ namespace stub {
 }
 TwoWire Wire;
 
-// Liaison des pilotes I2C utilisés par les modules (leur vrai code est dans src/devices/dependencies)
+// Liaison des pilotes I2C utilisés par les modules (leur vrai code est dans src/drivers)
 void I2CwriteByte(uint8_t address, uint8_t reg, uint8_t data) {
   stub::i2cRegisters[address][reg] = data;
   stub::i2cWrites[address]++;

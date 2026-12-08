@@ -2,7 +2,7 @@
 #define SAK_MODULES_H
 
 /*
-  Liste des composants au nouveau format.
+  Liste de tous les composants.
   Ajouter un composant = créer modules/MonComposant.h + une ligne ici.
   (Voir docs/AJOUTER_UN_COMPOSANT.md)
 

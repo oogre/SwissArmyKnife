@@ -14,7 +14,7 @@
 */
 
 #include "I2CBus.h"
-#include "../devices/dependencies/MMA7660/MMA7660.h"
+#include "../drivers/MMA7660/MMA7660.h"
 
 struct Acceleration {
   float x, y, z;

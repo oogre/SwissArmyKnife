@@ -68,7 +68,7 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
 
-Pour **potentiometer, input, input_pullup, output, polyButton, encoder et touch**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
+Pour tous les composants, un paramètre (`delay`, `active`, `strob`, `brightness`…) envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
 
 ## Développer
 

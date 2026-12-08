@@ -20,7 +20,7 @@
 */
 
 #include "I2CBus.h"
-#include "../devices/dependencies/I2C/I2C.h"
+#include "../drivers/I2C/I2C.h"
 
 struct Motion {
   float temperature;
