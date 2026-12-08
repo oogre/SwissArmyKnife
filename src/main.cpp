@@ -303,53 +303,6 @@ void setup() {
     });
   }
 
-  { // TempHumidity
-    /*
-      TempHumidity SENSOR
-      -> /setup/tempHumidity [PIN]
-      <- /tempHumidity/status id
-      <- /tempHumidity/id TEMPERATURE HUMIDITY
-    */
-    IN com.onMessage("/setup/tempHumidity", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::TempHumidity(msg.getInt(0), {
-          [](Devices::Base * device, Devices::TempHumidity::Data value) {
-            EasyOsc::MessageOSC("/tempHumidity/" + String(device->getN())).add(value.temperature).add(value.humidity).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/tempHumidity/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/tempHumidity/" + String(device->getN()) + "/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::TempHumidity>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/tempHumidity/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-
-        IN com.onMessage("/tempHumidity/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::TempHumidity>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/tempHumidity/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/tempHumidity/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/tempHumidity/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/tempHumidity/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/tempHumidity/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-
   { // burn
     /*
         -> /burn
@@ -471,8 +424,9 @@ void setup() {
           router.restore("/setup/mpu9250");
           break;
         case Devices::Base::TYPE::TEMPERATURE_HUMIDITY :
-          /*TODO*/
-        break;
+          /* l'ancien TempHumidity ne sauvegardait pas sa broche :
+             refaire le setup puis /burn après la mise à jour. */
+          break;
         case Devices::Base::TYPE::STEPPER :
           /* L'ancien Stepper ne sauvegardait que son type, sans ses broches :
              impossible de le recréer. Les nouvelles sauvegardes sont complètes. */

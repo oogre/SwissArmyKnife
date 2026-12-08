@@ -28,5 +28,6 @@
 #include "SerialLine.h"
 #include "RFID.h"
 #include "UltraSonic.h"
+#include "TempHumidity.h"
 
 #endif

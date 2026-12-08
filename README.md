@@ -227,18 +227,18 @@ Serial and RFID share 8 software serial ports.
 
 ### Temperature Humidity
 
-Temperature Humidity sensor are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
+Capteurs DHT11 (défaut), DHT12, DHT21/AM2301 et DHT22, sur (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
 (ID) will be sequentially attributed from 0 to 3</br>
-(VALUE_A) will depend on Temperature in degree celcius</br>
-(VALUE_B) will depend on Humidity percent</br>
+(TEMP) en °C, (HUM) en %. Si le capteur ne répond pas (débranché, mauvais TYPE), l'ESP envoie un seul `/error`, puis plus rien jusqu'à ce qu'il réponde de nouveau.
 
 | i/o 	| OSC Address 	      | DATA   	                            | Description                         	                       |
 |-----	|-------------	      |--------	                            |-------------------------------------	                       |
-| ->  	| /setup/tempHumidity | (PIN_NUM) Integer                   | set (PIN_NUM) to be read as a tempHumidity sensor            |
+| ->  	| /setup/tempHumidity | (PIN_NUM) Integer [(TYPE) Integer]  | TYPE : 11 (default), 12, 21 or 22            |
 | <-  	| /tempHumidity/(ID)/status| (ID) Integer                        | ESP confirms by reply the (ID) of this tempHumidity sensor   |
-| <-  	| /tempHumidity/(ID)  | (VALUE_A) Integer (VALUE_B) Integer | At every loop ESP send temperature and Humidity sensor values|
-| ->  	| /tempHumidity/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /tempHumidity/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| <-  	| /tempHumidity/(ID)  | (TEMP) Float (HUM) Float | sent when a value changes |
+| ->  	| /tempHumidity/(ID)/delay 	| (DELAY) Integer          | time between 2 readings (default 2000 ; the sensor can't do much faster)           |
+| ->  	| /tempHumidity/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read (re-initialises the sensor)          |
+| ->  	| /tempHumidity/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 ### Ultrasonic/Distance Sensor
 

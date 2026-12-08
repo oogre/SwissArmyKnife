@@ -34,6 +34,9 @@ namespace stub {
   // SoftwareSerial
   std::map<int, std::deque<char> > serialIn;
   std::map<int, std::string> serialOut;
+  // DHT
+  float dhtTemperature = NAN, dhtHumidity = NAN;
+  int dhtBegins = 0;
 }
 TwoWire Wire;
 
@@ -96,6 +99,8 @@ static void reset() {
   stub::serialIn.clear();
   stub::serialOut.clear();
   stub::nowUs = 0;
+  stub::dhtTemperature = stub::dhtHumidity = NAN;
+  stub::dhtBegins = 0;
   for (int n = 0; n < 64; n++) { stub::isr[n] = nullptr; stub::isrArg[n] = nullptr; }
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
@@ -992,6 +997,53 @@ static void test_ultrasonic() {
   CHECK_EQ(r.serialize(), "/setup/dist i:5 i:18 delay=100 active=0 strob=0\n");
 }
 
+static void test_temp_humidity() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/tempHumidity").addInt(15)));
+  CHECK_EQ(t.last(), "/tempHumidity/0/status 0");
+  CHECK(stub::dhtBegins == 1);
+
+  // capteur absent : une seule erreur, et jamais "nan nan"
+  t.clear(); r.update();
+  CHECK(t.sent.size() == 1);
+  CHECK_EQ(t.last(), "/error /tempHumidity/0 : no answer from the sensor (check wiring and TYPE)");
+  stub::now += 2000; r.update();
+  CHECK(t.sent.size() == 1);
+
+  // le capteur répond
+  stub::dhtTemperature = 21.5f; stub::dhtHumidity = 40.0f;
+  stub::now += 2000; t.clear(); r.update();
+  CHECK_EQ(t.last(), "/tempHumidity/0 21.50 40.00");
+  CHECK_EQ(t.sent.back().signature(), "ff");
+  stub::now += 500; stub::dhtTemperature = 22.0f; r.update();
+  CHECK(t.sent.size() == 1);                             // délai de 2000 ms
+  stub::now += 1500; r.update();
+  CHECK_EQ(t.last(), "/tempHumidity/0 22.00 40.00");
+  stub::now += 2000; t.clear(); r.update();
+  CHECK(t.sent.empty());                                 // inchangé
+
+  // débranché puis rebranché : une erreur, puis les valeurs reprennent
+  stub::dhtTemperature = NAN;
+  stub::now += 2000; r.update(); stub::now += 2000; r.update();
+  CHECK(t.sent.size() == 1);
+  CHECK(t.last().startsWith("/error /tempHumidity/0 : no answer"));
+  stub::dhtTemperature = 23.0f;
+  stub::now += 2000; r.update();
+  CHECK_EQ(t.last(), "/tempHumidity/0 23.00 40.00");
+
+  r.dispatch(sak::Message("/tempHumidity/0/active").addInt(0));
+  r.dispatch(sak::Message("/tempHumidity/0/active").addInt(1));
+  CHECK(stub::dhtBegins == 2);                           // réinitialisé à la réactivation
+
+  // type
+  CHECK(r.dispatch(sak::Message("/setup/tempHumidity").addInt(16).addInt(22)));
+  CHECK_EQ(t.last(), "/tempHumidity/1/status 1");
+  CHECK(r.dispatch(sak::Message("/setup/tempHumidity").addInt(17).addInt(33)));
+  CHECK_EQ(t.last(), "/error /setup/tempHumidity : unknown TYPE 33 (11, 12, 21 or 22)");
+  CHECK_EQ(r.serialize(),
+    "/setup/tempHumidity i:15 delay=2000 active=1 strob=0\n/setup/tempHumidity i:16 i:22 delay=2000 active=1 strob=0\n");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -1011,8 +1063,8 @@ static void test_describe() {
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
   // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat,
-  // serial, rfid, dist, display_test
-  CHECK(types == 20);
+  // serial, rfid, dist, tempHumidity, display_test
+  CHECK(types == 21);
   CHECK(resources == 2);                         // PWM channel, software serial : chacune une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -1058,6 +1110,7 @@ int main() {
   test_rfid();
   test_soft_serial_shared_limit();
   test_ultrasonic();
+  test_temp_humidity();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

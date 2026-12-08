@@ -2,7 +2,6 @@
 #include <memory>
 
 
-#include "TempHumidity.h"
 #include "Strip.h"
 
 std::vector<std::shared_ptr<Devices::Base>> devices;
