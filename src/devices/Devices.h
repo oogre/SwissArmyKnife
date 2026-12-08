@@ -6,11 +6,7 @@
 #include "UltraSonic.h"
 #include "RFID.h"
 #include "TempHumidity.h"
-#include "MPU9250.h"
-#include "Oled.h"
-#include "Accelerometer.h"
 #include "Strip.h"
-#include "LCD_I2C.h"
 
 std::vector<std::shared_ptr<Devices::Base>> devices;
 

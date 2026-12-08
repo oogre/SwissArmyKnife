@@ -20,5 +20,9 @@
 #include "Servo.h"
 #include "DCMotor.h"
 #include "Stepper.h"
+#include "LCD.h"
+#include "OLED.h"
+#include "MPU9250.h"
+#include "Accelerometer.h"
 
 #endif

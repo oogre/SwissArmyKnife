@@ -22,6 +22,11 @@ namespace sak {
   inline void appendValue(Message& m, int32_t v)  { m.addInt(v); }
   inline void appendValue(Message& m, float v)    { m.addFloat(v); }
   inline void appendValue(Message& m, const String& v) { m.addString(v); }
+  // Type composé (struct) : le composant doit surcharger publish() pour
+  // choisir ce qu'il envoie (voir MPU9250.h). Ce repli n'est là que pour
+  // que la version par défaut de publish() compile.
+  template <class U>
+  inline void appendValue(Message& m, const U&) { m.addString("override publish()"); }
   
   template <class T>
   class Sensor : public Device {
@@ -32,6 +37,10 @@ namespace sak {
 
       virtual T read() = 0;
 
+      // Appelé quand /<type>/<n>/active change. Par exemple pour réinitialiser
+      // un capteur I2C qui a pu être débranché pendant qu'il était inactif.
+      virtual void onActiveChanged(bool isActive) {}
+
       virtual void publish(const T& value) {
         Message m(path());
         appendValue(m, value);
@@ -41,7 +50,14 @@ namespace sak {
     public :
       explicit Sensor(uint32_t defaultDelay = 0) : readDelay(defaultDelay) {
         addParam("delay",  readDelay);
-        addParam("active", active);
+        addParam("active",
+                 [this]() { return (int32_t)(active ? 1 : 0); },
+                 [this](int32_t v) {
+                   bool next = v == 1;
+                   if (next == active) return;
+                   active = next;
+                   onActiveChanged(active);
+                 });
         addParam("strob",  strob);
       }
 

@@ -16,14 +16,16 @@
 namespace sak {
 
   struct Value {
-    char    type = 'i';   // 'i' int32, 'f' float, 's' string, '?' type non supporté
+    char    type = 'i';   // 'i' int32, 'f' float, 's' string, 'b' blob, '?' type non supporté
     int32_t i = 0;
     float   f = 0;
     String  s;
+    std::vector<uint8_t> bytes;   // contenu d'un blob (ex. image de l'OLED)
 
     static Value Int(int32_t v)        { Value x; x.type = 'i'; x.i = v; x.f = (float)v; return x; }
     static Value Float(float v)        { Value x; x.type = 'f'; x.f = v; x.i = (int32_t)v; return x; }
     static Value Str(const String& v)  { Value x; x.type = 's'; x.s = v; return x; }
+    static Value Blob(const uint8_t* data, size_t len) { Value x; x.type = 'b'; x.bytes.assign(data, data + len); return x; }
     static Value Unsupported(char t)   { Value x; x.type = '?'; x.s = String(t); return x; }
 
     int32_t asInt() const   { return type == 's' ? (int32_t)s.toInt() : i; }
@@ -32,6 +34,7 @@ namespace sak {
       switch (type) {
         case 'i': return String(i);
         case 'f': return String(f);
+        case 'b': return "<" + String((int)bytes.size()) + " bytes>";
         default : return s;
       }
     }
@@ -50,12 +53,17 @@ namespace sak {
       Message& addInt(int32_t v)          { args.push_back(Value::Int(v));   return *this; }
       Message& addFloat(float v)          { args.push_back(Value::Float(v)); return *this; }
       Message& addString(const String& v) { args.push_back(Value::Str(v));   return *this; }
+      Message& addBlob(const uint8_t* data, size_t len) { args.push_back(Value::Blob(data, len)); return *this; }
       Message& addValue(const Value& v)   { args.push_back(v);               return *this; }
 
       size_t  size() const                { return args.size(); }
       int32_t getInt(size_t n) const      { return n < args.size() ? args[n].asInt()   : 0; }
       float   getFloat(size_t n) const    { return n < args.size() ? args[n].asFloat() : 0; }
       String  getString(size_t n) const   { return n < args.size() ? args[n].asString() : String(""); }
+      const std::vector<uint8_t>& getBlob(size_t n) const {
+        static const std::vector<uint8_t> empty;
+        return n < args.size() ? args[n].bytes : empty;
+      }
 
       // "iis" pour (int, int, string)
       String signature() const {

@@ -2,6 +2,7 @@
 //   ./test/native/run.sh
 #include <cstdio>
 #include <vector>
+#include <map>
 #include "Arduino.h"
 #include "core/Core.h"
 #include "modules/Modules.h"
@@ -14,6 +15,29 @@ namespace stub {
   int risingEdges[64];
   uint16_t analogLevels[64];
   uint16_t touchLevels[64];
+  bool i2cPresent[128];
+  bool ssd1306BeginOk = true;
+  // Registres simulés des modules I2C lus via I2Cread / I2CwriteByte (MPU9250)
+  std::map<uint8_t, std::map<uint8_t, uint8_t> > i2cRegisters;
+  std::map<uint8_t, int> i2cWrites;              // nombre d'écritures par adresse
+  // MMA7660
+  float mma[3] = {0, 0, 0};
+  int mmaInits = 0;
+}
+TwoWire Wire;
+
+// Liaison des pilotes I2C utilisés par les modules (leur vrai code est dans src/devices/dependencies)
+void I2CwriteByte(uint8_t address, uint8_t reg, uint8_t data) {
+  stub::i2cRegisters[address][reg] = data;
+  stub::i2cWrites[address]++;
+}
+void I2Cread(uint8_t address, uint8_t reg, uint8_t bytes, uint8_t* data) {
+  for (uint8_t n = 0; n < bytes; n++) data[n] = stub::i2cRegisters[address][reg + n];
+}
+void MMA7660::init() { stub::mmaInits++; }
+bool MMA7660::getAcceleration(float* ax, float* ay, float* az) {
+  *ax = stub::mma[0]; *ay = stub::mma[1]; *az = stub::mma[2];
+  return true;
 }
 
 /* ---- mini framework ---- */
@@ -48,6 +72,13 @@ static void reset() {
     if (t->resource) t->resource->used = 0;
   }
   pwmShared::driver().reset();
+  i2cBus::claimed().clear();
+  for (int n = 0; n < 128; n++) stub::i2cPresent[n] = false;
+  stub::ssd1306BeginOk = true;
+  stub::i2cRegisters.clear();
+  stub::i2cWrites.clear();
+  stub::mma[0] = stub::mma[1] = stub::mma[2] = 0;
+  stub::mmaInits = 0;
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
@@ -74,8 +105,8 @@ static void test_setup_and_status() {
 
 static void test_unknown_types_are_left_to_legacy() {
   reset(); FakeTransport t; sak::Router r(t);
-  CHECK(!r.dispatch(sak::Message("/setup/LCD")));
-  CHECK(!r.dispatch(sak::Message("/LCD/0/clear")));
+  CHECK(!r.dispatch(sak::Message("/setup/strip").addInt(4).addInt(10)));
+  CHECK(!r.dispatch(sak::Message("/strip/0/run")));
   CHECK(!r.dispatch(sak::Message("/setup/SSID").addString("x")));
   CHECK(!r.dispatch(sak::Message("/restart")));
   CHECK(t.sent.empty());
@@ -517,6 +548,219 @@ static void test_stepper_burn_roundtrip() {
   CHECK_EQ(t2.sent[1].toString(), "/stepper/1/status 1");
 }
 
+static void test_blob() {
+  uint8_t data[3] = {1, 2, 255};
+  sak::Message m("/x");
+  m.addBlob(data, 3);
+  CHECK_EQ(m.signature(), "b");
+  CHECK(m.getBlob(0).size() == 3 && m.getBlob(0)[2] == 255);
+  CHECK_EQ(m.toString(), "/x <3 bytes>");
+  CHECK(m.getBlob(5).empty());
+}
+
+static void test_i2c_bus() {
+  reset(); FakeTransport t; sak::Router r(t);
+  // rien de branché
+  CHECK(r.dispatch(sak::Message("/setup/LCD")));
+  CHECK_EQ(t.last(), "/error /setup/LCD : no I2C device at 0x27 (check wiring : SDA 21, SCL 22)");
+  CHECK(r.size() == 0);
+  // branché
+  stub::i2cPresent[0x27] = true;
+  CHECK(r.dispatch(sak::Message("/setup/LCD")));
+  CHECK_EQ(t.last(), "/LCD/0/status 0");
+  CHECK(Wire.timeout == 20);
+  // même adresse
+  CHECK(r.dispatch(sak::Message("/setup/LCD").addInt(0x27)));
+  CHECK_EQ(t.last(), "/error /setup/LCD : I2C address 0x27 already used");
+  // adresse invalide
+  CHECK(r.dispatch(sak::Message("/setup/LCD").addInt(200)));
+  CHECK_EQ(t.last(), "/error /setup/LCD : invalid I2C address 0xC8 (0x08 to 0x77)");
+  // l'adresse est libérée quand la création échoue après la réservation
+  stub::i2cPresent[0x3C] = true;
+  stub::ssd1306BeginOk = false;
+  CHECK(r.dispatch(sak::Message("/setup/display")));
+  CHECK_EQ(t.last(), "/error /setup/display : not enough memory for the screen buffer");
+  stub::ssd1306BeginOk = true;
+  CHECK(r.dispatch(sak::Message("/setup/display")));
+  CHECK_EQ(t.last(), "/display/0/status 0");
+  CHECK(i2cBus::claimed().size() == 2);
+}
+
+static void test_lcd() {
+  reset(); FakeTransport t; sak::Router r(t);
+  stub::i2cPresent[0x3F] = true;
+  CHECK(r.dispatch(sak::Message("/setup/LCD").addInt(0x3F).addInt(20).addInt(4)));
+  DIYables_LCD_I2C* lcd = DIYables_LCD_I2C::last();
+  CHECK(lcd->addr == 0x3F && lcd->cols == 20 && lcd->rows == 4);
+  CHECK(lcd->log == "init;backlight;setCursor0,0;");
+  lcd->log.clear();
+
+  r.dispatch(sak::Message("/LCD/0/clear"));
+  CHECK_EQ(t.last(), "/LCD/0/clear/status 1");
+  r.dispatch(sak::Message("/LCD/0/clear").addInt(3));                 // les 2 formes de clear marchent
+  r.dispatch(sak::Message("/LCD/0/clear").addInt(4));
+  CHECK_EQ(t.last(), "/error /LCD/0 : row 4 out of range (0 to 3)");
+  r.dispatch(sak::Message("/LCD/0/setCursor").addInt(2).addInt(1));
+  r.dispatch(sak::Message("/LCD/0/print").addString("hello world"));
+  r.dispatch(sak::Message("/LCD/0/drawProgressBar").addInt(50));
+  r.dispatch(sak::Message("/LCD/0/drawProgressBar").addInt(75).addInt(2));
+  r.dispatch(sak::Message("/LCD/0/textDir").addInt(1));
+  r.dispatch(sak::Message("/LCD/0/textDir").addInt(0));
+  r.dispatch(sak::Message("/LCD/0/backlight").addInt(0));
+  r.dispatch(sak::Message("/LCD/0/blink").addInt(1));
+  CHECK_EQ(String(lcd->log.c_str()),
+    "clear;clearRow3;setCursor2,1;print:hello world;bar0,50;bar2,75;rightToLeft;leftToRight;noBacklight;blink;");
+  CHECK_EQ(t.last(), "/LCD/0/blink/status 1");
+
+  // vérifications de position, avec la taille donnée au setup (20 x 4)
+  lcd->log.clear();
+  r.dispatch(sak::Message("/LCD/0/setCursor").addInt(19).addInt(3));
+  CHECK_EQ(t.last(), "/LCD/0/setCursor/status 1");
+  r.dispatch(sak::Message("/LCD/0/setCursor").addInt(20).addInt(0));
+  CHECK_EQ(t.last(), "/error /LCD/0 : position 20,0 out of screen (20 x 4)");
+  r.dispatch(sak::Message("/LCD/0/setCursor").addInt(0).addInt(-1));
+  CHECK_EQ(t.last(), "/error /LCD/0 : position 0,-1 out of screen (20 x 4)");
+  r.dispatch(sak::Message("/LCD/0/drawProgressBar").addInt(50).addInt(4));
+  CHECK_EQ(t.last(), "/error /LCD/0 : row 4 out of range (0 to 3)");
+  r.dispatch(sak::Message("/LCD/0/drawProgressBar").addInt(250));
+  r.dispatch(sak::Message("/LCD/0/drawProgressBar").addInt(-5).addInt(3));
+  CHECK_EQ(String(lcd->log.c_str()), "setCursor19,3;bar0,100;bar3,0;");   // refusés : rien n'a été envoyé à l'écran
+
+  stub::i2cPresent[0x3F] = false;                                         // écran débranché
+  r.dispatch(sak::Message("/LCD/0/isConnected"));
+  CHECK_EQ(t.last(), "/LCD/0/isConnected/status 0");
+  CHECK_EQ(r.serialize(), "/setup/LCD i:63 i:20 i:4\n");
+}
+
+static void test_lcd_defaults() {
+  reset(); FakeTransport t; sak::Router r(t);
+  stub::i2cPresent[0x27] = true;
+  r.dispatch(sak::Message("/setup/LCD"));
+  DIYables_LCD_I2C* lcd = DIYables_LCD_I2C::last();
+  CHECK(lcd->addr == 0x27 && lcd->cols == 16 && lcd->rows == 2);
+  r.dispatch(sak::Message("/LCD/0/setCursor").addInt(15).addInt(2));
+  CHECK_EQ(t.last(), "/error /LCD/0 : position 15,2 out of screen (16 x 2)");
+}
+
+static void test_oled() {
+  reset(); FakeTransport t; sak::Router r(t);
+  stub::i2cPresent[0x3D] = true;
+  CHECK(r.dispatch(sak::Message("/setup/display").addInt(0x3D)));
+  Adafruit_SSD1306* screen = Adafruit_SSD1306::last();
+  CHECK(screen->addr == 0x3D);
+  int initial = screen->displays;
+  r.update(); r.update();
+  CHECK(screen->displays == initial);                    // rien de neuf : pas de rafraîchissement
+
+  std::vector<uint8_t> frame(1024, 0);
+  frame[0] = 0x80; frame[1023] = 0x01;
+  r.dispatch(sak::Message("/display/0/run").addBlob(frame.data(), frame.size()));
+  CHECK_EQ(t.last(), "/display/0/run/status 1024");
+  CHECK(screen->displays == initial);                    // dessiné au prochain update()
+  r.update();
+  CHECK(screen->displays == initial + 1);
+  CHECK(screen->shown.size() == 1024 && screen->shown[0] == 0x80 && screen->shown[1023] == 0x01);
+  r.update();
+  CHECK(screen->displays == initial + 1);                // une seule fois
+
+  uint8_t small[2] = {0xFF, 0xFF};
+  r.dispatch(sak::Message("/display/0/run").addBlob(small, 2));
+  CHECK_EQ(t.last(), "/display/0/run/status 2");
+  r.update();
+  CHECK(screen->shown[0] == 0xFF && screen->shown[1023] == 0x01);   // le reste de l'image est gardé
+  r.dispatch(sak::Message("/display/0/run").addInt(3));
+  CHECK_EQ(t.last(), "/error /display/0/run : \"b\" needed, \"i\" received");
+}
+
+static void setMpuRegister16(uint8_t address, uint8_t reg, int16_t value) {
+  stub::i2cRegisters[address][reg] = (uint8_t)((uint16_t)value >> 8);
+  stub::i2cRegisters[address][reg + 1] = (uint8_t)(value & 0xFF);
+}
+
+static void test_mpu9250() {
+  reset(); FakeTransport t; sak::Router r(t);
+  stub::i2cPresent[0x68] = true;
+  stub::i2cPresent[0x69] = true;
+  CHECK(r.dispatch(sak::Message("/setup/mpu9250")));
+  CHECK_EQ(t.last(), "/mpu9250/0/status 0");
+  CHECK(stub::i2cRegisters[0x68][0x6B] == 0x01 && stub::i2cRegisters[0x68][27] == 0x10);
+  CHECK(r.dispatch(sak::Message("/setup/mpu9250").addInt(0x69)));      // 2e MPU, AD0 à 3,3 V
+  CHECK_EQ(t.last(), "/mpu9250/1/status 1");
+  CHECK(stub::i2cWrites.count(0x0C) == 0);                              // plus de magnétomètre
+
+  stub::i2cRegisters[0x68][58] = 0x01;                                  // nouvelle mesure prête
+  setMpuRegister16(0x68, 59, 16384);                                    // ax = 1 g
+  setMpuRegister16(0x68, 63, -16384);                                   // az = -1 g
+  setMpuRegister16(0x68, 65, 21);                                       // 21 °C
+  setMpuRegister16(0x68, 67, 328);                                      // gx = 10 °/s
+  t.clear(); r.update();
+  CHECK(t.sent.size() == 6);                             // 3 messages par MPU
+  CHECK_EQ(t.sent[0].toString(), "/mpu9250/0/temperature 21.00");
+  CHECK_EQ(t.sent[1].toString(), "/mpu9250/0/gyroscope 10.00 0.00 0.00");
+  CHECK_EQ(t.sent[2].toString(), "/mpu9250/0/accelerometer 9.81 0.00 -9.81");
+  CHECK_EQ(t.sent[2].signature(), "fff");
+
+  // réactivation : le capteur est réinitialisé
+  int before = stub::i2cWrites[0x68];
+  r.dispatch(sak::Message("/mpu9250/0/active").addInt(0));
+  CHECK(stub::i2cWrites[0x68] == before);
+  r.dispatch(sak::Message("/mpu9250/0/active").addInt(1));
+  CHECK(stub::i2cWrites[0x68] == before + 4);
+  r.dispatch(sak::Message("/mpu9250/0/active").addInt(1));              // déjà actif : rien
+  CHECK(stub::i2cWrites[0x68] == before + 4);
+
+  CHECK_EQ(r.serialize(), "/setup/mpu9250 delay=100 active=1 strob=0\n/setup/mpu9250 i:105 delay=100 active=1 strob=0\n");
+}
+
+static void test_accelerometer() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/accel")));
+  CHECK_EQ(t.last(), "/error /setup/accel : no I2C device at 0x4C (check wiring : SDA 21, SCL 22)");
+  stub::i2cPresent[0x4C] = true;
+  CHECK(r.dispatch(sak::Message("/setup/accel")));
+  CHECK_EQ(t.last(), "/accel/0/status 0");
+  CHECK(stub::mmaInits == 1);
+  stub::mma[0] = 0.5f; stub::mma[2] = -1.0f;
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/accel/0 0.50 0.00 -1.00");
+  stub::now += 10; t.clear(); r.update();
+  CHECK(t.sent.empty());                                  // délai de 33 ms
+  stub::now += 30; r.update();
+  CHECK(t.sent.empty());                                  // valeur inchangée
+  r.dispatch(sak::Message("/accel/0/active").addInt(0));
+  r.dispatch(sak::Message("/accel/0/active").addInt(1));
+  CHECK(stub::mmaInits == 2);
+  CHECK(r.dispatch(sak::Message("/setup/accel")));
+  CHECK_EQ(t.last(), "/error /setup/accel : too many accel (max 1)");
+}
+
+static void test_i2c_burn_roundtrip() {
+  reset(); FakeTransport t; sak::Router r(t);
+  stub::i2cPresent[0x27] = stub::i2cPresent[0x3C] = stub::i2cPresent[0x68] = stub::i2cPresent[0x4C] = true;
+  r.dispatch(sak::Message("/setup/LCD"));
+  r.dispatch(sak::Message("/setup/display"));
+  r.dispatch(sak::Message("/setup/mpu9250"));
+  r.dispatch(sak::Message("/mpu9250/0/delay").addInt(20));
+  r.dispatch(sak::Message("/setup/accel"));
+  String burned = r.serialize();
+  CHECK_EQ(burned, "/setup/LCD\n/setup/display\n/setup/mpu9250 delay=20 active=1 strob=0\n/setup/accel delay=33 active=1 strob=0\n");
+
+  i2cBus::claimed().clear();                              // "redémarrage"
+  for (sak::DeviceType* ty = sak::DeviceType::head(); ty; ty = ty->next) ty->count = 0;
+  FakeTransport t2; sak::Router r2(t2);
+  int start = 0;
+  while (start < (int)burned.length()) {
+    int end = burned.indexOf('\n', start);
+    CHECK(r2.restore(burned.substring(start, end)));
+    start = end + 1;
+  }
+  CHECK_EQ(r2.serialize(), burned);
+  // ancien LCD restauré sans module branché : erreur claire, rien de créé
+  reset(); FakeTransport t3; sak::Router r3(t3);
+  CHECK(!r3.restore("/setup/LCD"));
+  CHECK(t3.last().startsWith("/error /setup/LCD : no I2C device"));
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -534,8 +778,8 @@ static void test_describe() {
     }
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
-  // PWM, servo, DCmotor, stepper, display_test
-  CHECK(types == 12);
+  // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, display_test
+  CHECK(types == 16);
   CHECK(resources == 1);                         // partagée par 3 types : listée une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -567,6 +811,14 @@ int main() {
   test_stepper_2pin();
   test_stepper_4pin();
   test_stepper_burn_roundtrip();
+  test_blob();
+  test_i2c_bus();
+  test_lcd();
+  test_lcd_defaults();
+  test_oled();
+  test_mpu9250();
+  test_accelerometer();
+  test_i2c_burn_roundtrip();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

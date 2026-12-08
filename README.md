@@ -314,23 +314,74 @@ Speed 0 : one step every 20 ms (50 steps/s) – Speed 100 : one step every 3 ms 
 | <-  	| /stepper/(ID)/dist/status | (STEPS) Integer   | get (STEPS) to confirm      |
 | <-  	| /stepper/(ID)/dist/status | 0 Integer   | sent when the move is finished      |
 
-### Oled
+### I2C : LCD, Oled, MPU9250, Accelerometer
 
+Tous les modules I2C partagent le même bus : **SDA sur GPIO 21, SCL sur GPIO 22**. On peut les combiner librement tant que leurs adresses sont différentes. Au setup, l'ESP vérifie qu'un module répond bien à l'adresse demandée et qu'elle n'est pas déjà utilisée. Sinon, il répond par exemple `/error "/setup/LCD : no I2C device at 0x27 (check wiring : SDA 21, SCL 22)"` ou `/error "/setup/LCD : I2C address 0x27 already used"`.
 
+| Module | Adresse par défaut | Autres adresses possibles |
+|---|---|---|
+| LCD | 0x27 (39) | 0x3F (63), 0x20 (32)… selon l'adaptateur |
+| Oled | 0x3C (60) | 0x3D (61) |
+| MPU9250 | 0x68 (104) | 0x69 (105), broche AD0 à 3,3 V |
+| Accelerometer (MMA7660) | 0x4C (76) | aucune : un seul par bus |
 
-### MPU9250
+> ⚠ **5 V** : la plupart des modules LCD I2C sont alimentés en 5 V et tirent SDA/SCL vers 5 V, alors que l'ESP32 et les autres modules sont en 3,3 V. Retirer les résistances de pull-up du module LCD ou utiliser un convertisseur de niveau.
 
+#### LCD
 
-### Accelerometer (MMA7660)
+Écran texte HD44780 avec adaptateur I2C (PCF8574). Chaque commande répond `/LCD/(ID)/<commande>/status 1` si l'écran répond, `0` sinon.
 
-Accelerometer MMA7660 are available on (I2C port) : SDA on 21 SCL on 22</br>
-(ID) will be sequentially attributed from 0 to 1</br>
-(VALUE) will depend on accelerometer postion from -1 to 1
+| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
+|-----	|-------------	      |--------	                   |-------------------------------------	             |
+| ->  	| /setup/LCD        | [(ADDRESS) Integer [(COLUMNS) Integer [(ROWS) Integer]]] | defaults : 0x27, 16, 2 |
+| <-  	| /LCD/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this LCD|
+| ->  	| /LCD/(ID)/clear 	  | [(ROW) Integer]   | clear the whole screen, or only (ROW) |
+| ->  	| /LCD/(ID)/home 	  |    | cursor back to the top left corner |
+| ->  	| /LCD/(ID)/setCursor 	  | (COLUMN) Integer (ROW) Integer   | move the cursor (outside the screen : /error) |
+| ->  	| /LCD/(ID)/print 	  | (TEXT) String   | print (TEXT) at the cursor |
+| ->  	| /LCD/(ID)/display 	  | (ON) Integer   | 0 : hide text, 1 : show text |
+| ->  	| /LCD/(ID)/backlight 	  | (ON) Integer   | 0 / 1 |
+| ->  	| /LCD/(ID)/cursor 	  | (ON) Integer   | underline cursor 0 / 1 |
+| ->  	| /LCD/(ID)/blink 	  | (ON) Integer   | blinking cursor 0 / 1 |
+| ->  	| /LCD/(ID)/textDir 	  | (DIR) Integer   | 0 : left to right, 1 : right to left |
+| ->  	| /LCD/(ID)/autoscroll 	  | (ON) Integer   | 0 / 1 |
+| ->  	| /LCD/(ID)/drawProgressBar 	  | (PERCENT) Integer [(ROW) Integer]  | progress bar 0 to 100 (clamped), on row 0 by default |
+| ->  	| /LCD/(ID)/isConnected 	  |    | ask if the screen answers |
+
+#### Oled
+
+Écran SSD1306 128 x 64 pixels, monochrome. L'image est envoyée d'un bloc (blob de 1024 octets : 1 bit par pixel, ligne par ligne). L'écran n'est redessiné que quand une nouvelle image arrive.
+
+| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
+|-----	|-------------	      |--------	                   |-------------------------------------	             |
+| ->  	| /setup/display        | [(ADDRESS) Integer] | default : 0x3C |
+| <-  	| /display/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this display|
+| ->  	| /display/(ID)/run 	  | (PIXELS) Blob   | 1024 bytes image |
+| <-  	| /display/(ID)/run/status 	  | (LENGTH) Integer   | number of bytes received |
+
+#### MPU9250
+
+Centrale inertielle (accéléromètre, gyroscope, température). Fonctionne aussi avec MPU6050 / MPU6500. Le magnétomètre n'est pas lu.
+
+| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
+|-----	|-------------	      |--------	                   |-------------------------------------	             |
+| ->  	| /setup/mpu9250        | [(ADDRESS) Integer] | default : 0x68 |
+| <-  	| /mpu9250/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this MPU|
+| <-  	| /mpu9250/(ID)/temperature 	  | (T) float   | °C |
+| <-  	| /mpu9250/(ID)/gyroscope 	  | (X) float (Y) float (Z) float   | °/s (±1000) |
+| <-  	| /mpu9250/(ID)/accelerometer 	  | (X) float (Y) float (Z) float   | m/s² (±2 g) |
+| ->  	| /mpu9250/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading (default 100)           |
+| ->  	| /mpu9250/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read (re-initialises the sensor)          |
+| ->  	| /mpu9250/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
+
+#### Accelerometer (MMA7660)
 
 | i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
 |-----	|-------------	      |--------	                   |-------------------------------------	             |
 | ->  	| /setup/accel        |                            | init accelerometer on the I2C interface             |
 | <-  	| /accel/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this accelerometer|
-| <-  	| /accel/(ID) 	  | (VALUE (fVec3)) float, float, float| At every loop ESP send accelerometer state (VALUE)  |
-| ->  	| /accel/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
+| <-  	| /accel/(ID) 	  | (X) float (Y) float (Z) float | acceleration in g (-1.5 to 1.5), sent when it changes  |
+| ->  	| /accel/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading (default 33)          |
 | <-  	| /accel/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /accel/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read (re-initialises the sensor)          |
+| ->  	| /accel/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |

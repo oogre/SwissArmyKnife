@@ -149,6 +149,33 @@ SAK_REGISTER_DEVICE_USING(ServoMotor, "servo", "i", 8, pwmShared::channels())
 
 Le routeur vérifie la place **avant** de construire le composant. Chaque type garde sa propre numérotation (`/PWM/0`, `/servo/0`…), et `/describe` indique l'occupation de la ressource : `/describe/resource "PWM channel" 3 8`.
 
+### Un composant I2C
+
+Tous les composants I2C partagent le bus de `modules/I2CBus.h`. On réserve son adresse avec un `i2cBus::Address` placé en membre :
+
+```cpp
+class MonCapteur : public sak::Sensor<float> {
+    i2cBus::Address address;
+  public :
+    explicit MonCapteur(const sak::Message& setup) : Sensor(50) {
+      String err = address.claim(setup.size() > 0 ? setup.getInt(0) : 0x40);
+      if (err.length()) { fail(err); return; }   // adresse invalide, déjà prise, ou rien ne répond
+      // ... initialiser le capteur à address.get()
+    }
+};
+SAK_REGISTER_DEVICE(MonCapteur, "monCapteur", "[i]", 2)
+```
+
+Le bus est démarré une seule fois, par `i2cBus::wire()`. Si le composant échoue après la réservation, son adresse est libérée automatiquement.
+
+### Un capteur qui renvoie plusieurs valeurs
+
+On regroupe les valeurs dans une `struct` qui sait se comparer (`operator==`), et on surcharge `publish()` pour choisir les messages envoyés. Voir `MPU9250.h` (3 messages) ou `Accelerometer.h` (1 message, 3 valeurs). Pour réinitialiser le capteur quand on le réactive, on surcharge `onActiveChanged(bool)`.
+
+### Recevoir un blob
+
+Une commande de signature `"b"` reçoit un blob OSC (des octets bruts). On le lit avec `m.getBlob(0)`, qui renvoie un `std::vector<uint8_t>`. Voir `OLED.h`.
+
 ## 2. L'ajouter à `src/modules/Modules.h`
 
 ```cpp

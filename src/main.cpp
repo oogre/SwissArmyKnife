@@ -46,6 +46,12 @@ sak::Message fromOsc(OSCMessage & msg) {
       case 'i': m.addInt(msg.getInt(n)); break;
       case 'f': m.addFloat(msg.getFloat(n)); break;
       case 's': msg.getString(n, buffer, sizeof(buffer)); m.addString(String(buffer)); break;
+      case 'b': {                       // ex. image de l'OLED (1024 octets)
+        std::vector<uint8_t> blob(msg.getBlobLength(n));
+        if (blob.size()) msg.getBlob(n, blob.data(), blob.size());
+        m.addBlob(blob.data(), blob.size());
+        break;
+      }
       default : m.addValue(sak::Value::Unsupported(msg.getType(n))); break;
     }
   }
@@ -295,138 +301,6 @@ void setup() {
   }
 
 
-  { // LCD I2C // HD44780-based LCD displays // https://registry.platformio.org/libraries/diyables/DIYables%20LCD%20I2C
-    // Broches par défaut : GPIO 21 (SDA) et GPIO 22 (SCL) sur un ESP32 classique (à vérifier sur les variantes comme S3, C3 ou C6).
-    /*
-      OUTPUT
-      -> /setup/LCD
-      <- /LCD/status id
-      -> /LCD/id/clear 
-      <- /LCD/id/clear/status
-      -> /LCD/id/home 
-      <- /LCD/id/home/status
-      -> /LCD/id/display 
-      <- /LCD/id/display/status
-      -> /LCD/id/backlight 
-      <- /LCD/id/backlight/status
-      -> /LCD/id/setCursor 
-      <- /LCD/id/setCursor/status
-      -> /LCD/id/cursor 
-      <- /LCD/id/cursor/status
-      // TODO 
-    */
-    IN com.onMessage("/setup/LCD", "", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::LCD_I2C());
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/clear", "", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->clear();
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/clear/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/clear", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->clear(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/clear/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/home", "", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->home();
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/home/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/display", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->display(msg.getInt(0)==1);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/display/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/backlight", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->backlight(msg.getInt(0)==1);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/backlight/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/setCursor", "ii", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->setCursor(msg.getInt(0), msg.getInt(1));
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/setCursor/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/cursor", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->cursor(msg.getInt(0)==1);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/cursor/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/blink", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->blink(msg.getInt(0)==1);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/blink/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/print", "s", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            char buffer[128];
-            msg.getString(0, buffer, sizeof(buffer));
-            device->print(buffer);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/print/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/textDir", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            if(msg.getInt(0) == 0 ){
-              device->textDir(Devices::LCD_I2C::TEXT_DIRECTION::LEFT_RIGHT);
-            }else if(msg.getInt(0) == 1 ){
-              device->textDir(Devices::LCD_I2C::TEXT_DIRECTION::RIGHT_LEFT);
-            }
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/textDir/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/autoscroll", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->autoscroll(msg.getInt(0)==1);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/autoscroll/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/drawProgressBar", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->drawProgressBar(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/drawProgressBar/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/drawProgressBar", "ii", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->drawProgressBar(msg.getInt(0), msg.getInt(1));
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/drawProgressBar/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/isConnected", "", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/isConnected/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
   { // STRIP
     /*
       STRIP
@@ -540,130 +414,6 @@ void setup() {
     });
   }
 
-  { // MPU9250
-    /*
-      MPU9250
-      -> /setup/mpu9250
-      <- /mpu9250/status id
-      <- /mpu9250/temperature VALUE
-      <- /mpu9250/gyroscope VALUE VALUE VALUE
-      <- /mpu9250/accelerometer VALUE VALUE VALUE
-      //    <- /mpu9250/magnetometer VALUE VALUE VALUE
-    */
-    IN com.onMessage("/setup/mpu9250", "", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::MPU_9250({
-          [](Devices::Base * device, Devices::MPU_9250::OutData data) {
-            OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/temperature").add(data.temperature).send(&com).toString();
-            OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/gyroscope").add(data.gyroscope.x).add(data.gyroscope.y).add(data.gyroscope.z).send(&com).toString();
-            OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/accelerometer").add(data.accelerometer.x).add(data.accelerometer.y).add(data.accelerometer.z).send(&com).toString();
-            //          OUT EasyOsc::MessageOSC("/mpu9250/magnetometer").add(data.magnetometer.x).add(data.magnetometer.y).add(data.magnetometer.z).send(&com).toString();
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/mpu9250/"+ String(device->getN())+"/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::MPU_9250>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-
-        IN com.onMessage("/mpu9250/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::MPU_9250>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/mpu9250/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/mpu9250/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/mpu9250/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/mpu9250/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/mpu9250/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
-  { // SPI DISPLAY
-    /*
-      SPI DISPLAY
-      -> /setup/display
-      <- /display/status 1
-      -> /display/run [PIXELS blob 1024byte]
-      <- /display/run/status BLOB_LENGTH
-    */
-    IN com.onMessage("/setup/display", "", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Oled());
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/display/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/display/" + String(device->getN()) + "/run", "b", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Oled>(id);
-            msg.getBlob(0, device->getData(), device->getBufferLen());
-            OUT EasyOsc::MessageOSC("/display/" + String(device->getN()) + "/run/status").add(device->getN()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-  
-  { // ACCELEROMETER
-    /*
-      I2C ACCELEROMETER
-      -> /setup/accel
-      <- /accel/status id
-      <- /accel/acc x y z
-    */
-    IN com.onMessage("/setup/accel", "", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Accelerometer({
-          [](Devices::Base * device, Devices::Accelerometer::Accel value) {
-            EasyOsc::MessageOSC("/accel/" + String(device->getN())).add(value.acc.x).add(value.acc.y).add(value.acc.z).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/accel/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-          IN com.onMessage("/accel/"+ String(device->getN())+"/delay" , "i", {
-            [id](OSCMessage & msg) {
-              auto device = getDevice<Devices::Accelerometer>(id);
-              device->setDelay(msg.getInt(0));
-              OUT EasyOsc::MessageOSC("/accel/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-            }
-          });
-
-          IN com.onMessage("/accel/"+ String(device->getN())+"/active" , "i", {
-            [id](OSCMessage & msg) {
-              auto device = getDevice<Devices::Accelerometer>(id);
-              device->setActive(msg.getInt(0));
-              OUT EasyOsc::MessageOSC("/accel/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-            }
-          });
-      }
-    });
-
-    IN com.onMessage("/accel/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/accel/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/accel/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/accel/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
   { // burn
     /*
         -> /burn
@@ -732,6 +482,12 @@ void setup() {
                          + " active=" + Tools::getString(line, ' ', 4));
           break;
         case Devices::Base::TYPE::DIGITAL_OUT : // "type pin"
+          if (items == 0) {
+            /* L'ancien LCD s'enregistrait par erreur comme DIGITAL_OUT, sans broche :
+               ce n'est pas une sortie (qui serait recréée sur la GPIO 0) mais un LCD. */
+            router.restore("/setup/LCD");
+            break;
+          }
           router.restore("/setup/output i:" + Tools::getString(line, ' ', 1));
           break;
         case Devices::Base::TYPE::ANALOG_IN : // "type pin delay active"
@@ -765,7 +521,7 @@ void setup() {
           OUT EasyOsc::MessageOSC("/setup/heartBeat").loopBack(&com).toString();
           break;
         case Devices::Base::TYPE::LCD_I2C :
-          OUT EasyOsc::MessageOSC("/setup/LCD").loopBack(&com).toString();
+          router.restore("/setup/LCD");
           break;          
         case Devices::Base::TYPE::NONE :
           /*TODO*/
@@ -773,9 +529,9 @@ void setup() {
         case Devices::Base::TYPE::SOFT_SERIAL :
           /*TODO*/
         break;
-        case Devices::Base::TYPE::MPU9250 :
-          /*TODO*/
-        break;
+        case Devices::Base::TYPE::MPU9250 : // "type"
+          router.restore("/setup/mpu9250");
+          break;
         case Devices::Base::TYPE::TEMPERATURE_HUMIDITY :
           /*TODO*/
         break;
@@ -783,15 +539,15 @@ void setup() {
           /* L'ancien Stepper ne sauvegardait que son type, sans ses broches :
              impossible de le recréer. Les nouvelles sauvegardes sont complètes. */
         break;
-        case Devices::Base::TYPE::OLED :
-          /*TODO*/
-        break;
+        case Devices::Base::TYPE::OLED : // "type"
+          router.restore("/setup/display");
+          break;
         case Devices::Base::TYPE::RFID :
           /*TODO*/
         break;
-        case Devices::Base::TYPE::ACCELEROMETER :
-          /*TODO*/
-        break;
+        case Devices::Base::TYPE::ACCELEROMETER : // "type"
+          router.restore("/setup/accel");
+          break;
         case Devices::Base::TYPE::STRIP :
           OUT EasyOsc::MessageOSC("/setup/strip").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
           break;
