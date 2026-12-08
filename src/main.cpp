@@ -289,7 +289,19 @@ void setup() {
       OUTPUT
       -> /setup/LCD
       <- /LCD/status id
-      -> /LCD/id/run [VALUE (0 is LOW larger is HIGH)]
+      -> /LCD/id/clear 
+      <- /LCD/id/clear/status
+      -> /LCD/id/home 
+      <- /LCD/id/home/status
+      -> /LCD/id/display 
+      <- /LCD/id/display/status
+      -> /LCD/id/backlight 
+      <- /LCD/id/backlight/status
+      -> /LCD/id/setCursor 
+      <- /LCD/id/setCursor/status
+      -> /LCD/id/cursor 
+      <- /LCD/id/cursor/status
+      // TODO 
     */
     IN com.onMessage("/setup/LCD", "", {
       [](OSCMessage & msg) {
