@@ -298,36 +298,21 @@ Control this DCmotor by sending /DCmotor/(ID)/dir (VALUE). The motor starts stop
 
 ### Stepper
 
-##### 2 PINS
-
-Stepper are available on (PIN_DIR), (PIN_STEP) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this Stepper by sending /stepper/speed/(ID) (VALUE)
-Control this Stepper by sending /stepper/dist/(ID) (VALUE)
+2 PINS : driver STEP/DIR (A4988, DRV8825, TMC…) – 4 PINS : bobines pilotées directement (28BYJ-48 + ULN2003…)</br>
+Stepper are available on (PIN_…) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
+(ID) will be sequentially attributed from 0 to 7, shared by 2 pins and 4 pins steppers</br>
+Speed 0 : one step every 20 ms (50 steps/s) – Speed 100 : one step every 3 ms (≈333 steps/s). The motor no longer blocks the ESP while moving.
 
 | i/o 	| OSC Address 	      | DATA   	                        | Description                         	                    |
 |-----	|-------------	      |--------	                        |-------------------------------------	                    |
-| ->  	| /setup/stepper/2pin | (PIN_DIR) Integer (PIN_STEP) Integer | set (PIN_DIR) (PIN_STEP) to be controled as a Stepper|
+| ->  	| /setup/stepper | (PIN_DIR) Integer (PIN_STEP) Integer | 2 pins : set (PIN_DIR) (PIN_STEP) to be controled as a Stepper|
+| ->  	| /setup/stepper | (PIN_A) Integer (PIN_B) Integer (PIN_C) Integer (PIN_D) Integer | 4 pins : set (PIN_A) (PIN_B) (PIN_C) (PIN_D) to be controled as a Stepper|
 | <-  	| /stepper/(ID)/status     | (ID) Integer                         | ESP confirms by reply the (ID) of this Stepper       |
-| ->  	| /stepper/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 to set stepper speed                          |
+| ->  	| /stepper/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 (default 50), saved by /burn                  |
 | <-  	| /stepper/(ID)/speed/status | (VALUE) Integer   | get (VALUE) to confirm      |
-| ->  	| /stepper/(ID)/dist/(ID)  | (VALUE) Integer   | set (VALUE) negative values : BACKWARD positive values : FORWARD        |
-| <-  	| /stepper/(ID)/dist/status | (VALUE) Integer   | get (VALUE) to confirm      |
-##### 4 PINS
-
-Stepper are available on (PIN_A), (PIN_B), (PIN_C), (PIN_D) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this Stepper by sending /stepper/speed/(ID) (VALUE)
-Control this Stepper by sending /stepper/dist/(ID) (VALUE)
-
-| i/o 	| OSC Address 	      | DATA   	                        | Description                         	                    |
-|-----	|-------------	      |--------	                        |-------------------------------------	                    |
-| ->  	| /setup/stepper/4pin | (PIN_A) Integer (PIN_B) Integer (PIN_C) Integer (PIN_D) Integer | set (PIN_A) (PIN_B) (PIN_C) (PIN_D) to be controled as a Stepper|
-| <-  	| /stepper/(ID)/status     | (ID) Integer                    | ESP confirms by reply the (ID) of this Stepper       |
-| ->  	| /stepper/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 to set stepper speed                          |
-| <-  	| /stepper/(ID)/speed/status | (VALUE) Integer   | get (VALUE) to confirm      |
-| ->  	| /stepper/(ID)/dist/(ID)  | (VALUE) Integer   | set (VALUE) negative values : BACKWARD positive values : FORWARD        |
-| <-  	| /stepper/(ID)/dist/status | (VALUE) Integer   | get (VALUE) to confirm      |
+| ->  	| /stepper/(ID)/dist  | (STEPS) Integer   | move (STEPS) steps : negative values : BACKWARD positive values : FORWARD, 0 : stop. Replaces the current move |
+| <-  	| /stepper/(ID)/dist/status | (STEPS) Integer   | get (STEPS) to confirm      |
+| <-  	| /stepper/(ID)/dist/status | 0 Integer   | sent when the move is finished      |
 
 ### Oled
 

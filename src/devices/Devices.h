@@ -6,7 +6,6 @@
 #include "UltraSonic.h"
 #include "RFID.h"
 #include "TempHumidity.h"
-#include "Stepper.h"
 #include "MPU9250.h"
 #include "Oled.h"
 #include "Accelerometer.h"

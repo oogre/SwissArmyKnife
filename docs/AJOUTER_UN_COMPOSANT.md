@@ -85,6 +85,40 @@ uint32_t threshold = 500;
 addParam("threshold", threshold);   // /light/N/threshold [i]  et  /light/N/threshold (lecture)
 ```
 
+### Arguments optionnels
+
+Dans une signature, un groupe entre crochets est **optionnel** :
+
+```cpp
+SAK_REGISTER_DEVICE(Stepper, "stepper", "ii[ii]", 8)
+```
+
+| Signature | Accepte |
+|---|---|
+| `ii[ii]` | 2 ou 4 entiers (pas 3 : un groupe est tout ou rien) |
+| `i[i][i]` | 1, 2 ou 3 entiers (un groupe n'est possible que si le précédent est là) |
+| `[i]` | rien, ou 1 entier |
+
+Les groupes ne peuvent être qu'à la fin de la signature. Le constructeur sait ce qu'il a reçu grâce à `setup.size()`, et les commandes grâce à `m.size()` :
+
+```cpp
+explicit Stepper(const sak::Message& setup) : fourWires(setup.size() == 4) { ... }
+```
+
+### Un composant qui agit dans le temps (moteur, animation…)
+
+On ne fait jamais `delay()` dans un composant : pendant l'attente, l'ESP ne lit plus l'OSC ni les autres capteurs. On fait plutôt **un petit morceau du travail** à chaque `update()`, quand le moment est venu :
+
+```cpp
+void update() override {
+  if (remaining == 0) return;
+  if (millis() - lastStepAt < stepInterval) return;
+  lastStepAt = millis();
+  step();
+  if (--remaining == 0) reply("dist", 0);   // prévenir l'ordinateur que c'est fini
+}
+```
+
 ### Quand la création peut échouer
 
 Une broche peut être incompatible : par exemple, GPIO 34 à 39 ne peuvent pas faire de PWM. Dans ce cas, le constructeur appelle `fail("...")` et s'arrête. Le routeur détruit alors le composant et renvoie `/error "/setup/<nom> : ..."`. Le composant ne consomme ni numéro ni ressource.

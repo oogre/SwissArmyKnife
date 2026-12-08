@@ -11,6 +11,7 @@ namespace stub {
   int pinModes[64];
   int digitalLevels[64];
   int outputLevels[64];
+  int risingEdges[64];
   uint16_t analogLevels[64];
   uint16_t touchLevels[64];
 }
@@ -47,7 +48,7 @@ static void reset() {
     if (t->resource) t->resource->used = 0;
   }
   pwmShared::driver().reset();
-  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
+  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
 
@@ -399,6 +400,123 @@ static void test_pwm_burn_roundtrip() {
   CHECK(pwmShared::channels().used == 3);
 }
 
+static void test_optional_arguments() {
+  sak::Message zero("/x");
+  sak::Message one("/x");   one.addInt(1);
+  sak::Message two("/x");   two.addInt(1).addInt(2);
+  sak::Message three("/x"); three.addInt(1).addInt(2).addInt(3);
+  sak::Message four("/x");  four.addInt(1).addInt(2).addInt(3).addInt(4);
+  CHECK(two.matches("ii[ii]"));
+  CHECK(four.matches("ii[ii]"));
+  CHECK(!three.matches("ii[ii]"));               // groupe tout ou rien
+  CHECK(!one.matches("ii[ii]"));
+  CHECK(one.matches("i[i][i]") && two.matches("i[i][i]") && three.matches("i[i][i]"));
+  CHECK(!four.matches("i[i][i]"));
+  CHECK(zero.matches("[i]") && one.matches("[i]") && !two.matches("[i]"));
+  CHECK(sak::Message("/x").addInt(1).addFloat(2).matches("i[f]"));
+  CHECK(!sak::Message("/x").addInt(1).addInt(2).matches("i[f]"));
+  CHECK(zero.matches("") && !one.matches(""));
+  CHECK(sak::Message("/x").addFloat(1).matches("*"));
+  // signatures mal formées : jamais acceptées au-delà de la partie obligatoire
+  CHECK(!two.matches("i[i"));
+  CHECK(!three.matches("i[i]i"));
+}
+
+static void test_stepper_setup() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/stepper").addInt(18).addInt(19)));
+  CHECK_EQ(t.last(), "/stepper/0/status 0");
+  CHECK(r.dispatch(sak::Message("/setup/stepper").addInt(25).addInt(26).addInt(27).addInt(14)));
+  CHECK_EQ(t.last(), "/stepper/1/status 1");          // numérotation commune 2 et 4 fils
+  CHECK(stub::pinModes[14] == OUTPUT);
+  CHECK(r.dispatch(sak::Message("/setup/stepper").addInt(1).addInt(2).addInt(3)));
+  CHECK_EQ(t.last(), "/error /setup/stepper : \"ii[ii]\" needed, \"iii\" received");
+  CHECK(r.size() == 2);
+  // les anciennes adresses ne sont plus reconnues : laissées aux handlers historiques
+  CHECK(!r.dispatch(sak::Message("/setup/stepper/2pin").addInt(18).addInt(19)));
+}
+
+static void test_stepper_2pin() {
+  reset(); FakeTransport t; sak::Router r(t);
+  r.dispatch(sak::Message("/setup/stepper").addInt(18).addInt(19));   // DIR, STEP
+  r.dispatch(sak::Message("/stepper/0/speed").addInt(100));
+  CHECK_EQ(t.last(), "/stepper/0/speed/status 100");
+  r.dispatch(sak::Message("/stepper/0/dist").addInt(3));
+  CHECK_EQ(t.last(), "/stepper/0/dist/status 3");
+  t.clear();
+  r.update();                                            // 1er pas immédiat
+  CHECK(stub::risingEdges[19] == 1);
+  CHECK(stub::outputLevels[19] == LOW);                  // impulsion terminée
+  CHECK(stub::outputLevels[18] == HIGH);                 // sens horaire
+  stub::now += 1; r.update();
+  CHECK(stub::risingEdges[19] == 1);                     // trop tôt (3 ms à vitesse 100)
+  stub::now += 2; r.update();
+  CHECK(stub::risingEdges[19] == 2);
+  CHECK(t.sent.empty());
+  stub::now += 3; r.update();
+  CHECK(stub::risingEdges[19] == 3);
+  CHECK_EQ(t.last(), "/stepper/0/dist/status 0");        // arrivé
+  stub::now += 100; r.update();
+  CHECK(stub::risingEdges[19] == 3);                     // plus rien
+
+  r.dispatch(sak::Message("/stepper/0/dist").addInt(-2));
+  stub::now += 100; r.update();
+  CHECK(stub::outputLevels[18] == LOW);                  // anti-horaire
+  // dist 0 : arrêt immédiat
+  r.dispatch(sak::Message("/stepper/0/dist").addInt(0));
+  stub::now += 100; r.update();
+  CHECK(stub::risingEdges[19] == 4);
+}
+
+static void test_stepper_4pin() {
+  reset(); FakeTransport t; sak::Router r(t);
+  r.dispatch(sak::Message("/setup/stepper").addInt(25).addInt(26).addInt(27).addInt(14));
+  r.dispatch(sak::Message("/stepper/0/speed").addInt(0));   // 20 ms par pas
+  r.dispatch(sak::Message("/stepper/0/dist").addInt(5));
+  const int A = 25, B = 26, C = 27, D = 14;
+  r.update();
+  CHECK(stub::outputLevels[A] == HIGH && stub::outputLevels[B] == LOW);
+  stub::now += 19; r.update();
+  CHECK(stub::outputLevels[A] == HIGH);                     // pas encore
+  stub::now += 1; r.update();
+  CHECK(stub::outputLevels[B] == HIGH && stub::outputLevels[A] == LOW);
+  stub::now += 20; r.update();
+  CHECK(stub::outputLevels[C] == HIGH);
+  stub::now += 20; r.update();
+  CHECK(stub::outputLevels[D] == HIGH && stub::outputLevels[C] == LOW);
+  stub::now += 20; r.update();
+  CHECK(stub::outputLevels[A] == HIGH && stub::outputLevels[D] == LOW);  // boucle
+
+  r.dispatch(sak::Message("/stepper/0/dist").addInt(-2));   // demi-tour sans saut de phase
+  stub::now += 20; r.update();
+  CHECK(stub::outputLevels[D] == HIGH && stub::outputLevels[A] == LOW);
+  stub::now += 20; r.update();
+  CHECK(stub::outputLevels[C] == HIGH);
+
+  // la vitesse est bornée et sauvegardée, pas la distance
+  r.dispatch(sak::Message("/stepper/0/speed").addInt(150));
+  CHECK_EQ(t.last(), "/stepper/0/speed/status 100");
+  CHECK_EQ(r.serialize(), "/setup/stepper i:25 i:26 i:27 i:14 speed=100\n");
+}
+
+static void test_stepper_burn_roundtrip() {
+  reset(); FakeTransport t; sak::Router r(t);
+  r.dispatch(sak::Message("/setup/stepper").addInt(18).addInt(19));
+  r.dispatch(sak::Message("/stepper/0/speed").addInt(80));
+  r.dispatch(sak::Message("/setup/stepper").addInt(25).addInt(26).addInt(27).addInt(14));
+  String burned = r.serialize();
+  CHECK_EQ(burned, "/setup/stepper i:18 i:19 speed=80\n/setup/stepper i:25 i:26 i:27 i:14 speed=50\n");
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  int start = 0;
+  while (start < (int)burned.length()) {
+    int end = burned.indexOf('\n', start);
+    CHECK(r2.restore(burned.substring(start, end)));
+    start = end + 1;
+  }
+  CHECK_EQ(r2.serialize(), burned);
+  CHECK_EQ(t2.sent[1].toString(), "/stepper/1/status 1");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -416,8 +534,8 @@ static void test_describe() {
     }
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
-  // PWM, servo, DCmotor, display_test
-  CHECK(types == 11);
+  // PWM, servo, DCmotor, stepper, display_test
+  CHECK(types == 12);
   CHECK(resources == 1);                         // partagée par 3 types : listée une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -444,6 +562,11 @@ int main() {
   test_shared_resource_limit();
   test_setup_failure();
   test_pwm_burn_roundtrip();
+  test_optional_arguments();
+  test_stepper_setup();
+  test_stepper_2pin();
+  test_stepper_4pin();
+  test_stepper_burn_roundtrip();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

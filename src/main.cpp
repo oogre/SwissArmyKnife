@@ -593,52 +593,6 @@ void setup() {
     });
   }
   
-  { // STEPPER
-    /*
-      STEPPER 2 WIRES AND 4 WIRES
-      -> /setup/stepper [PIN1 - PIN2 - PIN3 - PIN4] OR [DIR_PIN - STEP_PIN]
-      <- /stepper/status id
-      -> /stepper/speed/id [SPEED (0 - 100)]
-      <- /stepper/id/speed/status SPEED
-      -> /stepper/dist/id [DIST (>0 Cloclwise <0 CounterClockwise )]
-      <- /stepper/id/dist/status DIST
-    */
-    auto runStepper = [](uint8_t id) {
-      auto device = getDevice<Devices::Stepper>(id);
-      OUT EasyOsc::MessageOSC("/stepper/" + String(device->getN()) + "/status").add(id).send(&com).toString();
-      IN com.onMessage("/stepper/speed/" + String(device->getN()), "i", {
-        [id](OSCMessage & msg) {
-          auto device = getDevice<Devices::Stepper>(id);
-          device->setSpeed(msg.getInt(0));
-          OUT EasyOsc::MessageOSC("/stepper/" + String(device->getN()) + "/speed/status").add((int32_t)device->getSpeed()).send(&com).toString();
-        }
-      });
-      IN com.onMessage("/stepper/dist/" + String(device->getN()), "i", {
-        [id](OSCMessage & msg) {
-          auto device = getDevice<Devices::Stepper>(id);
-          device->setDist(msg.getInt(0));
-          OUT EasyOsc::MessageOSC("/stepper/" + String(device->getN()) + "/speed/status").add((int32_t)device->getDist()).send(&com).toString();
-        }
-      });
-    };
-
-    IN com.onMessage("/setup/stepper/2pin", "ii", {
-      [runStepper](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Stepper(msg.getInt(0), msg.getInt(1)));
-        uint8_t id = device->getID();
-        runStepper(id);
-      }
-    });
-    
-    IN com.onMessage("/setup/stepper/4pin", "iiii", {
-      [runStepper](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Stepper(msg.getInt(0), msg.getInt(1), msg.getInt(2), msg.getInt(3)));
-        uint8_t id = device->getID();
-        runStepper(id);
-      }
-    });
-  }
-
   { // SPI DISPLAY
     /*
       SPI DISPLAY
@@ -826,7 +780,8 @@ void setup() {
           /*TODO*/
         break;
         case Devices::Base::TYPE::STEPPER :
-          /*TODO*/
+          /* L'ancien Stepper ne sauvegardait que son type, sans ses broches :
+             impossible de le recréer. Les nouvelles sauvegardes sont complètes. */
         break;
         case Devices::Base::TYPE::OLED :
           /*TODO*/

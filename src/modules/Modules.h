@@ -19,5 +19,6 @@
 #include "PWM.h"
 #include "Servo.h"
 #include "DCMotor.h"
+#include "Stepper.h"
 
 #endif

@@ -63,13 +63,18 @@ namespace stub {
   extern int pinModes[64];
   extern int digitalLevels[64];   // niveau imposé de l'extérieur (ce que lit digitalRead)
   extern int outputLevels[64];    // dernier niveau écrit par digitalWrite
+  extern int risingEdges[64];     // nombre de passages LOW -> HIGH (impulsions)
   extern uint16_t analogLevels[64];
   extern uint16_t touchLevels[64];
 }
 inline uint32_t millis() { return stub::now; }
 inline void pinMode(uint8_t p, uint8_t m) { stub::pinModes[p] = m; }
 inline int digitalRead(uint8_t p) { return stub::digitalLevels[p]; }
-inline void digitalWrite(uint8_t p, uint8_t v) { stub::outputLevels[p] = v; }
+inline void digitalWrite(uint8_t p, uint8_t v) {
+  if (v == HIGH && stub::outputLevels[p] == LOW) stub::risingEdges[p]++;
+  stub::outputLevels[p] = v;
+}
+inline void delayMicroseconds(unsigned int) {}
 inline uint16_t analogRead(uint8_t p) { return stub::analogLevels[p]; }
 inline uint16_t touchRead(uint8_t p) { return stub::touchLevels[p]; }
 

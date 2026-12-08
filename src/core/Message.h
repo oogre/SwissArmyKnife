@@ -64,9 +64,28 @@ namespace sak {
         return sig;
       }
 
-      // Même règle que EasyOsc : "*" accepte tout.
+      // Signature attendue :
+      //   "ii"        exactement deux entiers
+      //   "*"         n'importe quoi (même règle qu'EasyOsc)
+      //   "ii[ii]"    deux entiers, plus deux optionnels : 2 ou 4 (pas 3)
+      //   "i[i][i]"   1, 2 ou 3 entiers
+      // Un groupe [...] est tout ou rien, et n'est possible que si le
+      // précédent est présent. Les groupes ne peuvent être qu'à la fin.
       bool matches(const String& expected) const {
-        return expected == "*" || signature() == expected;
+        if (expected == "*") return true;
+        String actual = signature();
+        int pos = expected.indexOf('[');
+        String candidate = pos < 0 ? expected : expected.substring(0, pos);
+        if (actual == candidate) return true;
+        while (pos >= 0 && pos < (int)expected.length()) {
+          if (expected.charAt(pos) != '[') return false;   // texte après un groupe : signature invalide
+          int close = expected.indexOf(']', pos);
+          if (close < 0) return false;
+          candidate += expected.substring(pos + 1, close);
+          if (actual == candidate) return true;
+          pos = close + 1;
+        }
+        return false;
       }
 
       String toString() const {
