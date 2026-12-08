@@ -332,6 +332,25 @@ Speed 0 : one step every 20 ms (50 steps/s) – Speed 100 : one step every 3 ms 
 | <-  	| /stepper/(ID)/dist/status | (STEPS) Integer   | get (STEPS) to confirm      |
 | <-  	| /stepper/(ID)/dist/status | 0 Integer   | sent when the move is finished      |
 
+### Strip (LED WS2812B / NeoPixel)
+
+Ruban de LED adressables (ordre GRB, 800 kHz) sur (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
+(ID) will be sequentially attributed from 0 to 15</br>
+Le ruban n'est rafraîchi qu'une fois par tour de boucle, quel que soit le nombre de messages reçus. Pour une animation, `/strip/(ID)/pixels` envoie tout le ruban en un seul message.
+
+> ⚠ Une LED blanche à fond consomme ~60 mA : au-delà de quelques LED, alimenter le ruban à part (5 V) et relier les masses.
+
+| i/o 	| OSC Address 	  | DATA   	                              | Description                         	                |
+|-----	|-------------	  |--------	                              |-------------------------------------	                |
+| ->  	| /setup/strip     | (PIN_NUM) Integer (COUNT) Integer | COUNT : 1 to 1024 LEDs |
+| <-  	| /strip/(ID)/status 	  | (ID) Integer                          | ESP confirms by reply the (ID) of this strip      |
+| ->  	| /strip/(ID)/run 	  | (LED) Integer (R) Integer (G) Integer (B) Integer [(LUM) Integer] | set one LED (0-255 per color) ; LUM (0-255) only for this LED |
+| ->  	| /strip/(ID)/fill 	  | (R) Integer (G) Integer (B) Integer [(LUM) Integer] | set all LEDs |
+| ->  	| /strip/(ID)/clear 	  |  | turn all LEDs off |
+| ->  	| /strip/(ID)/pixels 	  | (RGB) Blob | the whole strip : 3 bytes (R, G, B) per LED, from LED 0 |
+| <-  	| /strip/(ID)/pixels/status 	  | (COUNT) Integer | number of LEDs received |
+| ->  	| /strip/(ID)/brightness 	  | (LUM) Integer | global brightness 0-255 (default 255), saved by /burn |
+
 ### I2C : LCD, Oled, MPU9250, Accelerometer, HeartBeat
 
 Tous les modules I2C partagent le même bus : **SDA sur GPIO 21, SCL sur GPIO 22**. On peut les combiner librement tant que leurs adresses sont différentes. Au setup, l'ESP vérifie qu'un module répond bien à l'adresse demandée et qu'elle n'est pas déjà utilisée. Sinon, il répond par exemple `/error "/setup/LCD : no I2C device at 0x27 (check wiring : SDA 21, SCL 22)"` ou `/error "/setup/LCD : I2C address 0x27 already used"`.

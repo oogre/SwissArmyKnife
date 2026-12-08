@@ -29,5 +29,6 @@
 #include "RFID.h"
 #include "UltraSonic.h"
 #include "TempHumidity.h"
+#include "Strip.h"
 
 #endif

@@ -280,29 +280,6 @@ void setup() {
     });
   }
   
-  { // STRIP
-    /*
-      STRIP
-      -> /setup/strip [PIN, PIXEL_COUNT]
-      <- /strip/status ID
-      -> /strip/ID/run [LED_ID, RED, GREEN, BLUE, BRIGHTNESS]
-    */
-    IN com.onMessage("/setup/strip", "ii", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Strip(msg.getInt(1), msg.getInt(0)));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/strip/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/strip/" + String(device->getN()) + "/run", "iiiii", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Strip>(id);
-            device->setValue(msg.getInt(0), msg.getInt(1), msg.getInt(2), msg.getInt(3), msg.getInt(4));
-            OUT EasyOsc::MessageOSC("/strip/" + String(device->getN()) + "/run/status").add(1).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
   { // burn
     /*
         -> /burn
@@ -440,8 +417,9 @@ void setup() {
         case Devices::Base::TYPE::ACCELEROMETER : // "type"
           router.restore("/setup/accel");
           break;
-        case Devices::Base::TYPE::STRIP :
-          OUT EasyOsc::MessageOSC("/setup/strip").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::STRIP : // "type count pin"
+          router.restore("/setup/strip i:" + Tools::getString(line, ' ', 2)
+                         + " i:" + Tools::getString(line, ' ', 1));
           break;
         default:
           /*TODO*/

@@ -37,6 +37,7 @@ namespace stub {
   // DHT
   float dhtTemperature = NAN, dhtHumidity = NAN;
   int dhtBegins = 0;
+  bool neoPixelMemoryOk = true;
 }
 TwoWire Wire;
 
@@ -101,6 +102,7 @@ static void reset() {
   stub::nowUs = 0;
   stub::dhtTemperature = stub::dhtHumidity = NAN;
   stub::dhtBegins = 0;
+  stub::neoPixelMemoryOk = true;
   for (int n = 0; n < 64; n++) { stub::isr[n] = nullptr; stub::isrArg[n] = nullptr; }
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
@@ -128,8 +130,8 @@ static void test_setup_and_status() {
 
 static void test_unknown_types_are_left_to_legacy() {
   reset(); FakeTransport t; sak::Router r(t);
-  CHECK(!r.dispatch(sak::Message("/setup/strip").addInt(4).addInt(10)));
-  CHECK(!r.dispatch(sak::Message("/strip/0/run")));
+  CHECK(!r.dispatch(sak::Message("/setup/unknownThing").addInt(4)));
+  CHECK(!r.dispatch(sak::Message("/unknownThing/0/run")));
   CHECK(!r.dispatch(sak::Message("/setup/SSID").addString("x")));
   CHECK(!r.dispatch(sak::Message("/restart")));
   CHECK(t.sent.empty());
@@ -1044,6 +1046,67 @@ static void test_temp_humidity() {
     "/setup/tempHumidity i:15 delay=2000 active=1 strob=0\n/setup/tempHumidity i:16 i:22 delay=2000 active=1 strob=0\n");
 }
 
+static uint32_t rgb(uint8_t r, uint8_t g, uint8_t b) { return Adafruit_NeoPixel::Color(r, g, b); }
+
+static void test_strip() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/strip").addInt(4).addInt(300)));
+  CHECK_EQ(t.last(), "/strip/0/status 0");
+  Adafruit_NeoPixel* leds = Adafruit_NeoPixel::last();
+  CHECK(leds->numPixels() == 300 && leds->pin == 4 && leds->begun);   // 300 LED : plus de limite à 255
+  r.update();
+  CHECK(leds->shows == 1);                               // éteint au démarrage
+
+  // plusieurs messages, un seul rafraîchissement
+  r.dispatch(sak::Message("/strip/0/run").addInt(0).addInt(255).addInt(0).addInt(0));
+  CHECK_EQ(t.last(), "/strip/0/run/status 1");
+  r.dispatch(sak::Message("/strip/0/run").addInt(1).addInt(0).addInt(255).addInt(0).addInt(128));  // LUM de cette LED seulement
+  r.dispatch(sak::Message("/strip/0/run").addInt(299).addInt(0).addInt(0).addInt(255));
+  CHECK(leds->shows == 1);
+  r.update();
+  CHECK(leds->shows == 2);
+  CHECK(leds->shown[0] == rgb(255, 0, 0) && leds->shown[1] == rgb(0, 128, 0) && leds->shown[299] == rgb(0, 0, 255));
+  r.update();
+  CHECK(leds->shows == 2);                               // rien de neuf
+
+  r.dispatch(sak::Message("/strip/0/run").addInt(300).addInt(1).addInt(1).addInt(1));
+  CHECK_EQ(t.last(), "/error /strip/0 : LED 300 out of range (0 to 299)");
+
+  // luminosité globale, sans perte : on revient exactement aux couleurs d'origine
+  r.dispatch(sak::Message("/strip/0/brightness").addInt(10));
+  CHECK_EQ(t.last(), "/strip/0/brightness/status 10");
+  r.update();
+  CHECK(leds->shown[0] == rgb(10, 0, 0));
+  r.dispatch(sak::Message("/strip/0/brightness").addInt(255));
+  r.update();
+  CHECK(leds->shown[0] == rgb(255, 0, 0));
+
+  r.dispatch(sak::Message("/strip/0/fill").addInt(10).addInt(20).addInt(30));
+  r.update();
+  CHECK(leds->shown[0] == rgb(10, 20, 30) && leds->shown[299] == rgb(10, 20, 30));
+  r.dispatch(sak::Message("/strip/0/clear"));
+  r.update();
+  CHECK(leds->shown[150] == 0);
+
+  // tout le ruban d'un coup
+  std::vector<uint8_t> frame(3 * 2, 0);
+  frame[0] = 255; frame[4] = 200;                        // LED 0 rouge, LED 1 vert
+  r.dispatch(sak::Message("/strip/0/pixels").addBlob(frame.data(), frame.size()));
+  CHECK_EQ(t.last(), "/strip/0/pixels/status 2");
+  r.update();
+  CHECK(leds->shown[0] == rgb(255, 0, 0) && leds->shown[1] == rgb(0, 200, 0) && leds->shown[2] == 0);
+
+  CHECK_EQ(r.serialize(), "/setup/strip i:4 i:300 brightness=255\n");
+
+  CHECK(r.dispatch(sak::Message("/setup/strip").addInt(35).addInt(10)));
+  CHECK_EQ(t.last(), "/error /setup/strip : pin 35 can't be an output");
+  CHECK(r.dispatch(sak::Message("/setup/strip").addInt(5).addInt(0)));
+  CHECK_EQ(t.last(), "/error /setup/strip : COUNT must be between 1 and 1024");
+  stub::neoPixelMemoryOk = false;
+  CHECK(r.dispatch(sak::Message("/setup/strip").addInt(5).addInt(1000)));
+  CHECK_EQ(t.last(), "/error /setup/strip : not enough memory for 1000 LEDs");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -1063,8 +1126,8 @@ static void test_describe() {
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
   // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat,
-  // serial, rfid, dist, tempHumidity, display_test
-  CHECK(types == 21);
+  // serial, rfid, dist, tempHumidity, strip, display_test
+  CHECK(types == 22);
   CHECK(resources == 2);                         // PWM channel, software serial : chacune une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -1111,6 +1174,7 @@ int main() {
   test_soft_serial_shared_limit();
   test_ultrasonic();
   test_temp_humidity();
+  test_strip();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

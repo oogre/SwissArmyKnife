@@ -1,8 +1,8 @@
 #include <vector>
 #include <memory>
+#include "Base.h"
 
 
-#include "Strip.h"
 
 std::vector<std::shared_ptr<Devices::Base>> devices;
 
