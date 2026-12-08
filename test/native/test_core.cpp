@@ -10,6 +10,7 @@ namespace stub {
   uint32_t now = 0;
   int pinModes[64];
   int digitalLevels[64];
+  int outputLevels[64];
   uint16_t analogLevels[64];
 }
 
@@ -41,7 +42,7 @@ SAK_REGISTER_DEVICE(Display, "display_test", "s", 2)
 
 static void reset() {
   for (sak::DeviceType* t = sak::DeviceType::head(); t; t = t->next) t->count = 0;
-  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::analogLevels[n] = 0; }
+  for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::analogLevels[n] = 0; }
   stub::now = 1000;
 }
 
@@ -154,10 +155,10 @@ static void test_output() {
   reset(); FakeTransport t; sak::Router r(t);
   r.dispatch(sak::Message("/setup/output").addInt(2));
   r.dispatch(sak::Message("/output/0/run").addInt(5));
-  CHECK(stub::digitalLevels[2] == HIGH);
+  CHECK(stub::outputLevels[2] == HIGH);
   CHECK_EQ(t.last(), "/output/0/run/status 1");
   r.dispatch(sak::Message("/output/0/run").addInt(0));
-  CHECK(stub::digitalLevels[2] == LOW);
+  CHECK(stub::outputLevels[2] == LOW);
   r.dispatch(sak::Message("/output/0/run"));
   CHECK_EQ(t.last(), "/error /output/0/run : \"i\" needed, \"\" received");
 }
@@ -211,6 +212,54 @@ static void test_burn_roundtrip() {
   CHECK(!r2.restore("8 34 0 1"));               // ancien format : géré par main.cpp
 }
 
+static void test_poly_button() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/polyButton")));
+  CHECK_EQ(t.last(), "/polyButton/0/status 0");
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(4));
+  CHECK_EQ(t.last(), "/polyButton/0/add/status 4");
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(5));
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(6));
+
+  stub::digitalLevels[4] = 1; stub::digitalLevels[5] = 0; stub::digitalLevels[6] = 1;
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/polyButton/0 101");
+  CHECK(t.sent.back().args[0].type == 's');      // envoyé comme String OSC
+  CHECK(stub::pinModes[6] == INPUT_PULLUP);      // dernière broche lue
+  CHECK(stub::pinModes[4] == OUTPUT && stub::outputLevels[4] == LOW); // les autres à la masse
+
+  // 17e broche : erreur, et l'appel raté n'est pas sauvegardé
+  for (int p = 7; p < 20; p++) r.dispatch(sak::Message("/polyButton/0/add").addInt(p));
+  t.clear();
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(30));
+  CHECK_EQ(t.last(), "/error /polyButton/0 : too many pins (max 16)");
+  String burned = r.serialize();
+  CHECK(burned.startsWith("/setup/polyButton delay=100 active=1 strob=0 +add,i:4 +add,i:5 +add,i:6 +add,i:7"));
+  CHECK(std::string(burned.c_str()).find("i:30") == std::string::npos);
+}
+
+static void test_persisted_commands_roundtrip() {
+  reset(); FakeTransport t; sak::Router r(t);
+  r.dispatch(sak::Message("/setup/polyButton"));
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(4));
+  r.dispatch(sak::Message("/polyButton/0/add").addInt(5));
+  r.dispatch(sak::Message("/polyButton/0/strob").addInt(1));
+  String burned = r.serialize();
+  CHECK_EQ(burned, "/setup/polyButton delay=100 active=1 strob=1 +add,i:4 +add,i:5\n");
+
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  CHECK(r2.restore(burned.substring(0, burned.length() - 1)));
+  CHECK_EQ(r2.serialize(), burned);            // ni perdu, ni rejoué deux fois
+  stub::digitalLevels[4] = 1; stub::digitalLevels[5] = 0;
+  t2.clear(); r2.update();
+  CHECK_EQ(t2.last(), "/polyButton/0 10");
+
+  // Ancien format converti par main.cpp (broches + delay/active)
+  reset(); FakeTransport t3; sak::Router r3(t3);
+  CHECK(r3.restore("/setup/polyButton delay=50 active=0 +add,i:12 +add,i:13"));
+  CHECK_EQ(r3.serialize(), "/setup/polyButton delay=50 active=0 strob=0 +add,i:12 +add,i:13\n");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -219,7 +268,7 @@ static void test_describe() {
     if (t.sent[n].toString() == "/describe/type potentiometer i 4") found = true;
   }
   CHECK(found);
-  CHECK(t.sent.size() == 5);  // potentiometer, input, input_pullup, output, display_test
+  CHECK(t.sent.size() == 6);  // potentiometer, input, input_pullup, output, polyButton, display_test
 }
 
 int main() {
@@ -232,6 +281,8 @@ int main() {
   test_output();
   test_overloaded_commands();
   test_burn_roundtrip();
+  test_poly_button();
+  test_persisted_commands_roundtrip();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

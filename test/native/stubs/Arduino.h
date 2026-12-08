@@ -61,13 +61,14 @@ class String {
 namespace stub {
   extern uint32_t now;
   extern int pinModes[64];
-  extern int digitalLevels[64];
+  extern int digitalLevels[64];   // niveau imposé de l'extérieur (ce que lit digitalRead)
+  extern int outputLevels[64];    // dernier niveau écrit par digitalWrite
   extern uint16_t analogLevels[64];
 }
 inline uint32_t millis() { return stub::now; }
 inline void pinMode(uint8_t p, uint8_t m) { stub::pinModes[p] = m; }
 inline int digitalRead(uint8_t p) { return stub::digitalLevels[p]; }
-inline void digitalWrite(uint8_t p, uint8_t v) { stub::digitalLevels[p] = v; }
+inline void digitalWrite(uint8_t p, uint8_t v) { stub::outputLevels[p] = v; }
 inline uint16_t analogRead(uint8_t p) { return stub::analogLevels[p]; }
 
 #endif

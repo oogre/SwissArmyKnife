@@ -17,8 +17,9 @@
   enregistré : main.cpp le laisse alors aux handlers historiques.
 
   Persistance (/burn) : une ligne par composant, qui rejoue simplement
-  son message de setup puis ses paramètres :
+  son message de setup, ses paramètres, puis ses commandes persistantes :
     /setup/potentiometer i:34 delay=20 active=1 strob=0
+    /setup/polyButton delay=100 active=1 strob=0 +add,i:4 +add,i:5
 */
 
 #include <memory>
@@ -109,6 +110,14 @@ namespace sak {
           for (size_t p = 0; p < params.size(); p++) {
             line += " " + params[p].name + "=" + String((long)params[p].get());
           }
+          const std::vector<Device::Call>& history = d->history();
+          for (size_t h = 0; h < history.size(); h++) {
+            line += " +" + history[h].name;
+            const Message& m = history[h].message;
+            for (size_t a = 0; a < m.args.size(); a++) {
+              line += "," + String(m.args[a].type) + ":" + escape(m.args[a].asString());
+            }
+          }
           out += line + "\n";
         }
         return out;
@@ -126,7 +135,7 @@ namespace sak {
 
         for (size_t t = 1; t < tokens.size(); t++) {
           const String& tok = tokens[t];
-          if (tok.length() >= 2 && tok.charAt(1) == ':') {
+          if (tok.charAt(0) != '+' && tok.length() >= 2 && tok.charAt(1) == ':') {
             String raw = unescape(tok.substring(2, tok.length()));
             switch (tok.charAt(0)) {
               case 'i': setupMsg.addInt(raw.toInt()); break;
@@ -140,8 +149,32 @@ namespace sak {
 
         for (size_t t = 1; t < tokens.size(); t++) {
           const String& tok = tokens[t];
+          if (tok.charAt(0) == '+') continue;
           int eq = tok.indexOf('=');
           if (eq > 0) device->setParam(tok.substring(0, eq), tok.substring(eq + 1, tok.length()).toInt());
+        }
+
+        // Commandes persistantes, dans l'ordre où elles avaient été appelées.
+        for (size_t t = 1; t < tokens.size(); t++) {
+          const String& tok = tokens[t];
+          if (tok.charAt(0) != '+') continue;
+          std::vector<String> fields = splitOn(tok.substring(1, tok.length()), ',');
+          if (fields.empty()) continue;
+          Message call(device->path() + "/" + fields[0]);
+          for (size_t f = 1; f < fields.size(); f++) {
+            const String& field = fields[f];
+            if (field.length() < 2 || field.charAt(1) != ':') continue;
+            String raw = unescape(field.substring(2, field.length()));
+            switch (field.charAt(0)) {
+              case 'i': call.addInt(raw.toInt()); break;
+              case 'f': call.addFloat(raw.toFloat()); break;
+              case 's': call.addString(raw); break;
+            }
+          }
+          String expected = "";
+          if (device->handle(fields[0], call, expected) != Device::HANDLED) {
+            error(call.address + " : cannot replay saved command");
+          }
         }
         return true;
       }
@@ -202,13 +235,26 @@ namespace sak {
         return tokens;
       }
 
-      // Les espaces et retours à la ligne séparent les champs : on les encode.
+      static std::vector<String> splitOn(const String& s, char sep) {
+        std::vector<String> out;
+        int start = 0, len = s.length();
+        while (start <= len) {
+          int end = s.indexOf(sep, start);
+          if (end < 0) end = len;
+          out.push_back(s.substring(start, end));
+          start = end + 1;
+        }
+        return out;
+      }
+
+      // Les espaces, virgules et retours à la ligne séparent les champs : on les encode.
       static String escape(const String& s) {
         String out = "";
         for (unsigned int n = 0; n < s.length(); n++) {
           char c = s.charAt(n);
           if (c == '%') out += "%25";
           else if (c == ' ') out += "%20";
+          else if (c == ',') out += "%2C";
           else if (c == '\n') out += "%0A";
           else out += String(c);
         }
@@ -222,6 +268,7 @@ namespace sak {
             String code = s.substring(n + 1, n + 3);
             if (code == "25") { out += "%"; n += 2; continue; }
             if (code == "20") { out += " "; n += 2; continue; }
+            if (code == "2C") { out += ","; n += 2; continue; }
             if (code == "0A") { out += "\n"; n += 2; continue; }
           }
           out += String(c);

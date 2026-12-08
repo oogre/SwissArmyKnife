@@ -11,6 +11,9 @@
         -> les paramètres sont sauvegardés automatiquement par /burn
     - ses commandes    : addCommand("run", "i", [this](const Message& m){ ... })
         -> /<type>/<n>/run [i]
+        -> avec persist = true, les appels réussis sont rejoués par /burn
+           (ex. /polyButton/N/add PIN : les broches survivent au redémarrage)
+    - ses erreurs      : error("...") -> /error "<adresse du composant> : ..."
 
   Il n'écrit jamais d'adresse OSC à la main : path(), send(), reply()
   construisent "/<type>/<n>/..." pour lui.
@@ -40,7 +43,14 @@ namespace sak {
       struct Command {
         String name;
         String signature;
+        bool   persist;
         std::function<void(const Message&)> run;
+      };
+
+      // Un appel de commande persistante, mémorisé pour /burn.
+      struct Call {
+        String  name;
+        Message message;
       };
 
       enum HandleResult { HANDLED, UNKNOWN, BAD_SIGNATURE };
@@ -81,7 +91,16 @@ namespace sak {
           nameFound = true;
           // Plusieurs commandes peuvent partager un nom avec des signatures
           // différentes (ex. clear "" et clear "i").
-          if (message.matches(c.signature)) { c.run(message); return HANDLED; }
+          if (message.matches(c.signature)) {
+            _errorRaised = false;
+            c.run(message);
+            // On ne rejoue au démarrage que les appels qui ont réussi.
+            if (c.persist && !_errorRaised) {
+              Call call; call.name = c.name; call.message = message;
+              _history.push_back(call);
+            }
+            return HANDLED;
+          }
           String quoted = "\"" + c.signature + "\"";
           expected = expected.length() ? expected + " or " + quoted : quoted;
         }
@@ -97,6 +116,7 @@ namespace sak {
 
       const std::vector<Param>&   params() const   { return _params; }
       const std::vector<Command>& commands() const { return _commands; }
+      const std::vector<Call>&    history() const  { return _history; }
 
     protected :
       /* ---- outils pour les composants ---- */
@@ -117,8 +137,8 @@ namespace sak {
         addParam(name, [ptr]() { return (int32_t)(*ptr ? 1 : 0); }, [ptr](int32_t v) { *ptr = v == 1; });
       }
 
-      void addCommand(const char* name, const char* signature, std::function<void(const Message&)> run) {
-        Command c; c.name = name; c.signature = signature; c.run = run;
+      void addCommand(const char* name, const char* signature, std::function<void(const Message&)> run, bool persist = false) {
+        Command c; c.name = name; c.signature = signature; c.persist = persist; c.run = run;
         _commands.push_back(c);
       }
 
@@ -130,6 +150,13 @@ namespace sak {
         send(Message(path() + "/" + name + "/status").addInt(value));
       }
 
+      // /error "/<type>/<n> : what"
+      // Appelé dans une commande persistante, empêche aussi qu'elle soit sauvegardée.
+      void error(const String& what) {
+        _errorRaised = true;
+        send(Message("/error").addString(path() + " : " + what));
+      }
+
     private :
       const char* _typeName = "";
       uint8_t     _index = 0;
@@ -137,6 +164,8 @@ namespace sak {
       Message     _setup;
       std::vector<Param>   _params;
       std::vector<Command> _commands;
+      std::vector<Call>    _history;
+      bool                 _errorRaised = false;
   };
 }
 

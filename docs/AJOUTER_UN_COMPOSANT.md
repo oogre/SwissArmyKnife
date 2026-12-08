@@ -28,7 +28,7 @@ SAK_REGISTER_DEVICE(LightSensor, "light", "i", 4)
 #endif
 ```
 
-`T` peut être `bool`, `uint16_t`, `int32_t` ou `float`. Pour envoyer plusieurs valeurs (ex. température + humidité), on surcharge `publish()` :
+`T` peut être `bool`, `uint16_t`, `int32_t`, `float` ou `String`. Pour envoyer plusieurs valeurs (ex. température + humidité), on surcharge `publish()` :
 
 ```cpp
 void publish(const Data& v) override {
@@ -56,6 +56,24 @@ SAK_REGISTER_DEVICE(Buzzer, "buzzer", "i", 4)
 ```
 
 Plusieurs commandes peuvent porter le même nom avec des signatures différentes (`clear ""` et `clear "i"`). Le routeur choisit celle qui correspond.
+
+### Signaler une erreur
+
+Dans un composant, `error("...")` envoie `/error "/<nom>/<n> : ..."`. On l'utilise à la place d'un `throw`, qui redémarrerait l'ESP :
+
+```cpp
+if (pinCursor == MAX_PIN) { error("too many pins (max 16)"); return; }
+```
+
+### Une commande dont l'effet doit survivre au redémarrage
+
+Certaines commandes configurent le composant. C'est le cas de `/polyButton/N/add PIN`, qui ajoute une broche. Il faut passer `true` en dernier argument de `addCommand` : chaque appel **réussi** est alors sauvegardé par `/burn`, puis rejoué dans le même ordre au démarrage. Un appel qui a déclenché `error()` n'est pas sauvegardé.
+
+```cpp
+addCommand("add", "i", [this](const sak::Message& m) { ... }, true);
+```
+
+On ne l'utilise pas pour les actions ponctuelles (`/output/N/run`, `/LCD/N/print`…), qu'on ne veut pas rejouer au démarrage.
 
 ### Un réglage qui doit survivre au redémarrage
 

@@ -8,7 +8,7 @@
     - la cadence de lecture       (param "delay", en ms)
     - l'activation                (param "active", 0/1)
     - l'envoi continu ou sur changement (param "strob", 0/1)
-    - l'envoi de /<type>/<n> VALUE
+    - l'envoi de /<type>/<n> VALUE   (T : bool, uint16_t, int32_t, float ou String)
 
   Pour une valeur composée (ex. température + humidité), surcharger publish().
 */
@@ -21,7 +21,8 @@ namespace sak {
   inline void appendValue(Message& m, uint16_t v) { m.addInt(v); }
   inline void appendValue(Message& m, int32_t v)  { m.addInt(v); }
   inline void appendValue(Message& m, float v)    { m.addFloat(v); }
-
+  inline void appendValue(Message& m, const String& v) { m.addString(v); }
+  
   template <class T>
   class Sensor : public Device {
     protected :

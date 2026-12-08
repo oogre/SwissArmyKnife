@@ -67,7 +67,7 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
 
-Pour **potentiometer, input, input_pullup et output**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
+Pour **potentiometer, input, input_pullup, output et polyButton**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
 
 ## Développer
 
@@ -122,9 +122,12 @@ Button are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23
 | ->  	| /setup/polyButton  |                            | NOTHING |
 | <-  	| /polyButton/(ID) 	 | (DATA) String              | DATA are structured by a string of 0 and 1. 0 mean connected 1 is non-connected  |
 | <-  	| /polyButton/(ID)/status 	 | (ID) Integer               | ESP confirms by reply the (ID) of this polyButton  |
-| <-  	| /polyButton/(ID)/add 	     | (PIN) Integer            | add pin as terminal for a button    |
+| ->  	| /polyButton/(ID)/add 	     | (PIN) Integer            | add pin as terminal for a button (max 16, saved by /burn)   |
+| <-  	| /polyButton/(ID)/add/status 	     | (PIN) Integer            | confirm the added (PIN)    |
 | ->  	| /polyButton/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
 | <-  	| /polyButton/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /polyButton/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /polyButton/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 
 ### Potentiometer
