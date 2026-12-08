@@ -362,13 +362,6 @@ void setup() {
             OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/setCursor/status").add(device->isConnected()).send(&com).toString();
           }
         });
-        IN com.onMessage("/LCD/" + String(device->getN()) + "/setCursor", "ii", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::LCD_I2C>(id);
-            device->setCursor(msg.getInt(0), msg.getInt(1));
-            OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/setCursor/status").add(device->isConnected()).send(&com).toString();
-          }
-        });
         IN com.onMessage("/LCD/" + String(device->getN()) + "/cursor", "i", {
           [id](OSCMessage & msg) {
             auto device = getDevice<Devices::LCD_I2C>(id);
@@ -386,10 +379,9 @@ void setup() {
         IN com.onMessage("/LCD/" + String(device->getN()) + "/print", "s", {
           [id](OSCMessage & msg) {
             auto device = getDevice<Devices::LCD_I2C>(id);
-            char * buffer;
-            msg.getString(0, buffer) ;
+            char buffer[128];
+            msg.getString(0, buffer, sizeof(buffer));
             device->print(buffer);
-            delete buffer;
             OUT EasyOsc::MessageOSC("/LCD/" + String(device->getN()) + "/print/status").add(device->isConnected()).send(&com).toString();
           }
         });
@@ -497,7 +489,7 @@ void setup() {
           [id](OSCMessage & msg) {
             auto device = getDevice<Devices::Strip>(id);
             device->setValue(msg.getInt(0), msg.getInt(1), msg.getInt(2), msg.getInt(3), msg.getInt(4));
-            OUT EasyOsc::MessageOSC("/output/" + String(device->getN()) + "/strip/status").add(1).send(&com).toString();
+            OUT EasyOsc::MessageOSC("/strip/" + String(device->getN()) + "/run/status").add(1).send(&com).toString();
           }
         });
       }
@@ -989,8 +981,8 @@ void setup() {
           break;
         case Devices::Base::TYPE::ENCODER :
           OUT EasyOsc::MessageOSC("/setup/encoder").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/encoder/last/delay").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/encoder/last/active").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+          OUT EasyOsc::MessageOSC("/encoder/last/delay").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+          OUT EasyOsc::MessageOSC("/encoder/last/active").add((uint16_t)Tools::getString(line, ' ', 4).toInt()).loopBack(&com).toString();
           break;
         case Devices::Base::TYPE::TOUCH :
           OUT EasyOsc::MessageOSC("/setup/touch").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
@@ -1007,10 +999,10 @@ void setup() {
           OUT EasyOsc::MessageOSC("/setup/DCmotor").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
           break;
         case Devices::Base::TYPE::HEARTBEAT :
-          OUT EasyOsc::MessageOSC("/setup/heartBeat").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+          OUT EasyOsc::MessageOSC("/setup/heartBeat").loopBack(&com).toString();
           break;
         case Devices::Base::TYPE::LCD_I2C :
-          OUT EasyOsc::MessageOSC("/setup/LCD").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+          OUT EasyOsc::MessageOSC("/setup/LCD").loopBack(&com).toString();
           break;          
         case Devices::Base::TYPE::NONE :
           /*TODO*/
@@ -1037,7 +1029,7 @@ void setup() {
           /*TODO*/
         break;
         case Devices::Base::TYPE::STRIP :
-          OUT EasyOsc::MessageOSC("/setup/strip").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
+          OUT EasyOsc::MessageOSC("/setup/strip").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
           break;
         default:
           /*TODO*/
