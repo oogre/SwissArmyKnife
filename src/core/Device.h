@@ -14,6 +14,9 @@
         -> avec persist = true, les appels réussis sont rejoués par /burn
            (ex. /polyButton/N/add PIN : les broches survivent au redémarrage)
     - ses erreurs      : error("...") -> /error "<adresse du composant> : ..."
+    - un échec de création : fail("...") dans le constructeur
+        (ex. broche incompatible). Le Router détruit alors le composant,
+        renvoie /error, et ne consomme ni numéro ni ressource.
 
   Il n'écrit jamais d'adresse OSC à la main : path(), send(), reply()
   construisent "/<type>/<n>/..." pour lui.
@@ -118,6 +121,9 @@ namespace sak {
       const std::vector<Command>& commands() const { return _commands; }
       const std::vector<Call>&    history() const  { return _history; }
 
+      bool          failed() const  { return _failed; }
+      const String& failure() const { return _failure; }
+
     protected :
       /* ---- outils pour les composants ---- */
       void addParam(const char* name, std::function<int32_t()> get, std::function<void(int32_t)> set) {
@@ -150,6 +156,14 @@ namespace sak {
         send(Message(path() + "/" + name + "/status").addInt(value));
       }
 
+      // À appeler dans le constructeur quand le composant ne peut pas
+      // fonctionner. Ne pas envoyer de message ici : le composant n'a pas
+      // encore d'adresse ; le Router s'en charge.
+      void fail(const String& why) {
+        _failed = true;
+        _failure = why;
+      }
+
       // /error "/<type>/<n> : what"
       // Appelé dans une commande persistante, empêche aussi qu'elle soit sauvegardée.
       void error(const String& what) {
@@ -166,6 +180,8 @@ namespace sak {
       std::vector<Command> _commands;
       std::vector<Call>    _history;
       bool                 _errorRaised = false;
+      bool                 _failed = false;
+      String               _failure;
   };
 }
 

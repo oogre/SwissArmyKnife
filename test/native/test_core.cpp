@@ -42,7 +42,11 @@ class Display : public sak::Device {
 SAK_REGISTER_DEVICE(Display, "display_test", "s", 2)
 
 static void reset() {
-  for (sak::DeviceType* t = sak::DeviceType::head(); t; t = t->next) t->count = 0;
+  for (sak::DeviceType* t = sak::DeviceType::head(); t; t = t->next) {
+    t->count = 0;
+    if (t->resource) t->resource->used = 0;
+  }
+  pwmShared::driver().reset();
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
@@ -312,15 +316,114 @@ static void test_touch() {
   CHECK_EQ(r2.serialize(), "/setup/touch i:27 delay=20 active=0 strob=0\n");
 }
 
+static void test_pwm_servo_dcmotor() {
+  reset(); FakeTransport t; sak::Router r(t);
+  Pwm& hw = pwmShared::driver();
+
+  CHECK(r.dispatch(sak::Message("/setup/PWM").addInt(2)));
+  CHECK_EQ(t.last(), "/PWM/0/status 0");
+  CHECK(hw.mem[0].pin == 2 && hw.mem[1].pin == 2);   // la paire entière est réservée
+  r.dispatch(sak::Message("/PWM/0/run").addInt(300));
+  CHECK_EQ(t.last(), "/PWM/0/run/status 255");       // borné à 0..255
+  CHECK(hw.duty[2] == 255);
+
+  CHECK(r.dispatch(sak::Message("/setup/servo").addInt(13)));
+  CHECK_EQ(t.last(), "/servo/0/status 0");           // numérotation propre à chaque type
+  CHECK(hw.mem[2].pin == 13 && hw.mem[3].pin == 13);
+  r.dispatch(sak::Message("/servo/0/pos").addInt(90));
+  CHECK_EQ(t.last(), "/servo/0/pos/status 90");
+  CHECK(hw.servo[13] == 90.0f);
+
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26).addInt(27)));
+  CHECK_EQ(t.last(), "/DCmotor/0/status 0");
+  CHECK(stub::pinModes[25] == OUTPUT && stub::pinModes[26] == OUTPUT);
+  CHECK(stub::outputLevels[25] == LOW && stub::outputLevels[26] == LOW);   // démarre à l'arrêt
+  r.dispatch(sak::Message("/DCmotor/0/speed").addInt(50));
+  CHECK_EQ(t.last(), "/DCmotor/0/speed/status 50");
+  CHECK(hw.duty[27] == 127);
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(1));
+  CHECK_EQ(t.last(), "/DCmotor/0/dir/status 1");
+  CHECK(stub::outputLevels[25] == LOW && stub::outputLevels[26] == HIGH);  // avant
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(-7));
+  CHECK_EQ(t.last(), "/DCmotor/0/dir/status -1");
+  CHECK(stub::outputLevels[25] == HIGH && stub::outputLevels[26] == LOW);  // arrière
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(0));
+  CHECK(stub::outputLevels[25] == LOW && stub::outputLevels[26] == LOW);   // arrêt
+
+  CHECK(pwmShared::channels().used == 3);
+}
+
+static void test_shared_resource_limit() {
+  reset(); FakeTransport t; sak::Router r(t);
+  // 5 PWM + 3 servos = 8 paires : tout est pris
+  for (int n = 0; n < 5; n++) r.dispatch(sak::Message("/setup/PWM").addInt(2 + n));
+  for (int n = 0; n < 3; n++) r.dispatch(sak::Message("/setup/servo").addInt(12 + n));
+  CHECK(pwmShared::channels().used == 8);
+  CHECK(r.size() == 8);
+
+  t.clear();
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26).addInt(27)));
+  CHECK_EQ(t.last(), "/error /setup/DCmotor : no PWM channel left (8/8 used)");
+  CHECK(r.size() == 8);
+  CHECK(stub::pinModes[25] == 0);                // rien n'a été construit
+  r.dispatch(sak::Message("/setup/servo").addInt(15));
+  CHECK_EQ(t.last(), "/error /setup/servo : no PWM channel left (8/8 used)");
+}
+
+static void test_setup_failure() {
+  reset(); FakeTransport t; sak::Router r(t);
+  // GPIO 34..39 sont des entrées seules : le composant refuse de se créer
+  CHECK(r.dispatch(sak::Message("/setup/servo").addInt(35)));
+  CHECK_EQ(t.last(), "/error /setup/servo : pin 35 can't output PWM");
+  CHECK(r.size() == 0);
+  CHECK(pwmShared::channels().used == 0);        // ni ressource consommée…
+  r.dispatch(sak::Message("/setup/servo").addInt(13));
+  CHECK_EQ(t.last(), "/servo/0/status 0");       // …ni numéro
+}
+
+static void test_pwm_burn_roundtrip() {
+  reset(); FakeTransport t; sak::Router r(t);
+  r.dispatch(sak::Message("/setup/PWM").addInt(2));
+  r.dispatch(sak::Message("/setup/servo").addInt(13));
+  r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26).addInt(27));
+  String burned = r.serialize();
+  CHECK_EQ(burned, "/setup/PWM i:2\n/setup/servo i:13\n/setup/DCmotor i:25 i:26 i:27\n");
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  int start = 0;
+  while (start < (int)burned.length()) {
+    int end = burned.indexOf('\n', start);
+    CHECK(r2.restore(burned.substring(start, end)));
+    start = end + 1;
+  }
+  CHECK_EQ(r2.serialize(), burned);
+  CHECK(pwmShared::channels().used == 3);
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
   bool found = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
-    if (t.sent[n].toString() == "/describe/type potentiometer i 4") found = true;
+    if (t.sent[n].toString() == "/describe/type potentiometer i 4 ") found = true;
   }
   CHECK(found);
-  CHECK(t.sent.size() == 8);  // potentiometer, input, input_pullup, output, polyButton, encoder, touch, display_test
+  int types = 0, resources = 0;
+  for (size_t n = 0; n < t.sent.size(); n++) {
+    if (t.sent[n].address == "/describe/type") types++;
+    if (t.sent[n].address == "/describe/resource") {
+      resources++;
+      CHECK_EQ(t.sent[n].toString(), "/describe/resource PWM channel 0 8");
+    }
+  }
+  // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
+  // PWM, servo, DCmotor, display_test
+  CHECK(types == 11);
+  CHECK(resources == 1);                         // partagée par 3 types : listée une seule fois
+  bool servoLine = false;
+  for (size_t n = 0; n < t.sent.size(); n++) {
+    if (t.sent[n].toString() == "/describe/type servo i 8 PWM channel") servoLine = true;
+  }
+  CHECK(servoLine);
 }
 
 int main() {
@@ -337,6 +440,10 @@ int main() {
   test_persisted_commands_roundtrip();
   test_encoder();
   test_touch();
+  test_pwm_servo_dcmotor();
+  test_shared_resource_limit();
+  test_setup_failure();
+  test_pwm_burn_roundtrip();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

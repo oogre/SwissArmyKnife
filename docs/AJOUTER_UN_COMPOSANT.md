@@ -85,6 +85,36 @@ uint32_t threshold = 500;
 addParam("threshold", threshold);   // /light/N/threshold [i]  et  /light/N/threshold (lecture)
 ```
 
+### Quand la création peut échouer
+
+Une broche peut être incompatible : par exemple, GPIO 34 à 39 ne peuvent pas faire de PWM. Dans ce cas, le constructeur appelle `fail("...")` et s'arrête. Le routeur détruit alors le composant et renvoie `/error "/setup/<nom> : ..."`. Le composant ne consomme ni numéro ni ressource.
+
+```cpp
+uint8_t ch = pwmShared::driver().attach(pin);
+if (!pwmShared::attached(ch)) { fail("pin " + String(pin) + " can't output PWM"); return; }
+```
+
+On n'utilise pas `error()` dans un constructeur, puisque le composant n'a pas encore d'adresse. On n'utilise jamais `throw` non plus, car l'ESP redémarrerait.
+
+### Partager une ressource matérielle entre plusieurs types
+
+Certains composants de types différents se disputent la même ressource limitée. C'est le cas de PWM, servo et DCmotor, qui partagent 8 paires de canaux PWM. On déclare alors la ressource une seule fois, dans un header commun (voir `modules/PwmChannels.h`) :
+
+```cpp
+inline sak::Resource& channels() {
+  static sak::Resource r("PWM channel", 8);   // static local : existe avant setup()
+  return r;
+}
+```
+
+Puis on l'attache à chaque type avec `SAK_REGISTER_DEVICE_USING` :
+
+```cpp
+SAK_REGISTER_DEVICE_USING(ServoMotor, "servo", "i", 8, pwmShared::channels())
+```
+
+Le routeur vérifie la place **avant** de construire le composant. Chaque type garde sa propre numérotation (`/PWM/0`, `/servo/0`…), et `/describe` indique l'occupation de la ressource : `/describe/resource "PWM channel" 3 8`.
+
 ## 2. L'ajouter à `src/modules/Modules.h`
 
 ```cpp

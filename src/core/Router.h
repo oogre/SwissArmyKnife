@@ -8,7 +8,8 @@
     /<type>/<n>/<param|cmd>     règle / commande un composant
     /<type>/last/<param|cmd>    idem, sur le dernier composant créé de ce type
     /describe                   liste les types disponibles
-                                -> /describe/type <nom> <signature> <max>
+                                -> /describe/type <nom> <signature> <max> <ressource ou "">
+                                -> /describe/resource <nom> <utilisé> <capacité>
 
   Les erreurs sont renvoyées en OSC : /error "message"
   (au lieu d'un throw qui redémarrait l'ESP).
@@ -196,11 +197,23 @@ namespace sak {
           error("/setup/" + String(type->name) + " : too many " + type->name + " (max " + String((int)type->max) + ")");
           return nullptr;
         }
+        Resource* res = type->resource;
+        if (res && res->full()) {
+          error("/setup/" + String(type->name) + " : no " + res->name + " left ("
+                + String((int)res->used) + "/" + String((int)res->capacity) + " used)");
+          return nullptr;
+        }
         Device* device = type->create(message);
         if (!device) {
           error("/setup/" + String(type->name) + " : creation failed");
           return nullptr;
         }
+        if (device->failed()) {
+          error("/setup/" + String(type->name) + " : " + device->failure());
+          delete device;
+          return nullptr;
+        }
+        if (res) res->used++;
         device->attach(type->name, type->count++, &transport, message);
         devices.push_back(std::unique_ptr<Device>(device));
         device->begin();
@@ -215,7 +228,21 @@ namespace sak {
           transport.send(Message("/describe/type")
                          .addString(t->name)
                          .addString(t->signature)
-                         .addInt(t->max));
+                         .addInt(t->max)
+                         .addString(t->resource ? t->resource->name : ""));
+        }
+        // Chaque ressource une seule fois, même si plusieurs types la partagent.
+        for (DeviceType* t = DeviceType::head(); t; t = t->next) {
+          if (!t->resource) continue;
+          bool seen = false;
+          for (DeviceType* u = DeviceType::head(); u != t; u = u->next) {
+            if (u->resource == t->resource) seen = true;
+          }
+          if (seen) continue;
+          transport.send(Message("/describe/resource")
+                         .addString(t->resource->name)
+                         .addInt(t->resource->used)
+                         .addInt(t->resource->capacity));
         }
       }
 

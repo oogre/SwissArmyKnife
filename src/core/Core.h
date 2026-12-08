@@ -4,6 +4,7 @@
 #include "Message.h"
 #include "Device.h"
 #include "Sensor.h"
+#include "Resource.h"
 #include "Registry.h"
 #include "Router.h"
 

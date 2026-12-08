@@ -62,7 +62,8 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 | i/o 	| OSC Address 	    | DATA   	                        | Description                         	|
 |-----	|-------------	    |--------	                        |-------------------------------------	|
 | ->    | /describe         |                                   | liste les composants disponibles |
-| <-    | /describe/type    | (NAME) String (ARGS) String (MAX) Integer | un message par type de composant |
+| <-    | /describe/type    | (NAME) String (ARGS) String (MAX) Integer (RESOURCE) String | un message par type de composant ; (RESOURCE) vide si aucune ressource partagée |
+| <-    | /describe/resource | (NAME) String (USED) Integer (CAPACITY) Integer | une ressource matérielle partagée entre plusieurs types (ex. "PWM channel" 3 8) |
 | <-    | /error            | (MESSAGE) String                  | erreur lisible (mauvais arguments, trop de composants, composant inconnu…) |
 | ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
 | ->    | /clear            |                                   | efface la sauvegarde et redémarre |
@@ -251,11 +252,13 @@ Control this OUTPUT by sending /output/run/(ID) (VALUE)
 | ->  	| /output/(ID)/run 	| (VALUE) Integer   | set (VALUE) to 1 or 0 to turn on/off this OUTPUT      |
 | <-  	| /output/(ID)/run/status 	| (VALUE) Integer   | get (VALUE) to confirm      |
 
+> **PWM, servo et DCmotor partagent 8 canaux PWM** au total (l'ESP32 a 16 canaux LEDC regroupés par paires de même fréquence). Par exemple 5 PWM + 3 servos, ou 8 DCmotor. Au-delà, l'ESP répond `/error "/setup/servo : no PWM channel left (8/8 used)"`. Une broche qui ne peut pas faire de PWM (GPIO 34 à 39) renvoie aussi un `/error`.
+
 ### PWM
 
 PWM are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
 (ID) will be sequentially attributed from 0 to 7</br>
-Control this PWM by sending /PWM/run/(ID) (VALUE)
+Control this PWM by sending /PWM/(ID)/run (VALUE)
 
 | i/o 	| OSC Address 	    | DATA   	        | Description                         	             |
 |-----	|-------------	    |--------	        |-------------------------------------	             |
@@ -268,7 +271,7 @@ Control this PWM by sending /PWM/run/(ID) (VALUE)
 
 Servo are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
 (ID) will be sequentially attributed from 0 to 7</br>
-Control this Servo by sending /servo/pos/(ID) (VALUE)
+Control this Servo by sending /servo/(ID)/pos (VALUE)
 
 | i/o 	| OSC Address 	    | DATA   	        | Description                         	          |
 |-----	|-------------	    |--------	        |-------------------------------------	          |
@@ -281,8 +284,8 @@ Control this Servo by sending /servo/pos/(ID) (VALUE)
 
 DCmotor are available on (PIN_A), (PIN_B), (PIN_SPEED) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
 (ID) will be sequentially attributed from 0 to 7</br>
-Control this DCmotor by sending /DCmotor/speed/(ID) (VALUE)
-Control this DCmotor by sending /DCmotor/dir/(ID) (VALUE)
+Control this DCmotor by sending /DCmotor/(ID)/speed (VALUE)
+Control this DCmotor by sending /DCmotor/(ID)/dir (VALUE). The motor starts stopped, speed 0.
 
 | i/o 	| OSC Address 	      | DATA   	                                            | Description                         	                      |
 |-----	|-------------	      |--------	                                            |-------------------------------------	                      |

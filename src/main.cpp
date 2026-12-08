@@ -639,86 +639,6 @@ void setup() {
     });
   }
 
-  { // PWM
-    /*
-      PWM
-      -> /setup/PWM [PIN - CHANNEL] - FREQUENCE : default 1000] - RESOLUTION : default 8 ]
-      <- /PWM/status id
-      -> /PWM/run/id [VALUE (0, 255)]
-      <- /PWM/id/status id
-    */
-    IN com.onMessage("/setup/PWM", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::PWM(msg.getInt(0)));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/PWM/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/PWM/" + String(device->getN()) + "/run", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::PWM>(id);
-            device->setValue(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/PWM/" + String(device->getN()) + "/run/status").add(device->getValue()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
-  { // SERVO
-    /*
-      SERVO
-      -> /setup/servo [PIN1]
-      <- /servo/status id
-      -> /servo/id/pos [pos (0, 180)]
-      <- /servo/id/pos/status POS
-    */
-    IN com.onMessage("/setup/servo", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Servo(msg.getInt(0)));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/servo/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/servo/" + String(device->getN()) + "/pos", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Servo>(id);
-            device->setPos(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/servo/" + String(device->getN()) + "/pos/status").add(device->getPos()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
- 
-  { // DCmotor
-    /*
-      DCmotor
-      -> /setup/DCmotor [PIN1 PIN2 SPEED_PIN]
-      <- /DCmotor/status id
-      -> /DCmotor/speed/id [speed (0, 100)]
-      -> /DCmotor/dir/id [dir  (-1 BACKWARD 0 STOP 1 FORWARD)]
-    */
-    IN com.onMessage("/setup/DCmotor", "iii", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::DCMotor(msg.getInt(0), msg.getInt(1), msg.getInt(2)));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/DCmotor/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/DCmotor/"+String(device->getN())+"/speed", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::DCMotor>(id);
-            device->setSpeed(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/DCmotor/" + String(device->getN()) + "/speed/status").add(device->getSpeed()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/DCmotor/"+String(device->getN())+"/dir", "i", {
-          [id](OSCMessage & msg) {
-            Devices::DCMotor::DIRECTION dir = (Devices::DCMotor::DIRECTION) Tools::sign(msg.getInt(0));
-            auto device = getDevice<Devices::DCMotor>(id);
-            device->setDir(dir);
-            OUT EasyOsc::MessageOSC("/DCmotor/" + String(device->getN()) + "/dir/status").add(device->getDir()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
   { // SPI DISPLAY
     /*
       SPI DISPLAY
@@ -876,14 +796,16 @@ void setup() {
                          + " delay=" + Tools::getString(line, ' ', 2)
                          + " active=" + Tools::getString(line, ' ', 3));
           break;
-        case Devices::Base::TYPE::PWM :
-          OUT EasyOsc::MessageOSC("/setup/PWM").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::PWM : // "type pin"
+          router.restore("/setup/PWM i:" + Tools::getString(line, ' ', 1));
           break;
-        case Devices::Base::TYPE::SERVO :
-          OUT EasyOsc::MessageOSC("/setup/servo").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::SERVO : // "type pin"
+          router.restore("/setup/servo i:" + Tools::getString(line, ' ', 1));
           break;
-        case Devices::Base::TYPE::DC_MOTO :
-          OUT EasyOsc::MessageOSC("/setup/DCmotor").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::DC_MOTO : // "type pinA pinB pinSpeed"
+          router.restore("/setup/DCmotor i:" + Tools::getString(line, ' ', 1)
+                         + " i:" + Tools::getString(line, ' ', 2)
+                         + " i:" + Tools::getString(line, ' ', 3));
           break;
         case Devices::Base::TYPE::HEARTBEAT :
           OUT EasyOsc::MessageOSC("/setup/heartBeat").loopBack(&com).toString();
