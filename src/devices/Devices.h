@@ -2,7 +2,6 @@
 #include <memory>
 
 
-#include "UltraSonic.h"
 #include "TempHumidity.h"
 #include "Strip.h"
 

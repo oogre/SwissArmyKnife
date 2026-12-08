@@ -16,6 +16,9 @@ namespace stub {
   int risingEdges[64];
   uint16_t analogLevels[64];
   uint16_t touchLevels[64];
+  uint32_t nowUs = 0;
+  void (*isr[64])(void*);
+  void* isrArg[64];
   bool i2cPresent[128];
   bool ssd1306BeginOk = true;
   // Registres simulés des modules I2C lus via I2Cread / I2CwriteByte (MPU9250)
@@ -92,6 +95,8 @@ static void reset() {
   stub::maxSamples.clear();
   stub::serialIn.clear();
   stub::serialOut.clear();
+  stub::nowUs = 0;
+  for (int n = 0; n < 64; n++) { stub::isr[n] = nullptr; stub::isrArg[n] = nullptr; }
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
@@ -944,6 +949,49 @@ static void test_soft_serial_shared_limit() {
   CHECK_EQ(t.last(), "/error /setup/rfid : no software serial left (8/8 used)");
 }
 
+// Simule le front montant puis descendant de l'écho, comme le ferait le capteur.
+static void echo(int pin, uint32_t startUs, uint32_t lengthUs) {
+  stub::nowUs = startUs;
+  stub::digitalLevels[pin] = HIGH; stub::isr[pin](stub::isrArg[pin]);
+  stub::nowUs = startUs + lengthUs;
+  stub::digitalLevels[pin] = LOW;  stub::isr[pin](stub::isrArg[pin]);
+}
+
+static void test_ultrasonic() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/dist").addInt(5).addInt(18)));
+  CHECK_EQ(t.last(), "/dist/0/status 0");
+  CHECK(stub::pinModes[5] == OUTPUT && stub::pinModes[18] == INPUT);
+  CHECK(stub::isr[18] != nullptr);                       // interruption sur ECHO
+
+  stub::nowUs = 1000000;
+  t.clear(); r.update();                                 // 1re impulsion
+  CHECK(stub::risingEdges[5] == 1 && stub::outputLevels[5] == LOW);
+  CHECK(t.sent.empty() || t.last() == "/dist/0 -1.00");  // pas encore de mesure
+  echo(18, 1000100, 583);                                // 583 µs aller-retour = 10 cm
+  stub::now += 30; r.update();
+  CHECK(stub::risingEdges[5] == 1);                      // pas de nouvelle impulsion avant 60 ms
+  CHECK(t.sent.size() <= 1);                             // mesure prête, mais envoi limité par delay
+  stub::now += 70; r.update();
+  CHECK_EQ(t.last(), "/dist/0 10.00");
+  CHECK(stub::risingEdges[5] == 2);                      // 2e impulsion (100 ms écoulées)
+  stub::now += 100; stub::nowUs += 31000; r.update();    // aucun écho en 30 ms
+  CHECK_EQ(t.last(), "/dist/0 -1.00");                   // rien devant / débranché : sans bloquer
+
+  // inactif : plus d'impulsions
+  r.dispatch(sak::Message("/dist/0/active").addInt(0));
+  int pulses = stub::risingEdges[5];
+  stub::now += 500; stub::nowUs += 500000; r.update();
+  CHECK(stub::risingEdges[5] == pulses);
+
+  CHECK(r.dispatch(sak::Message("/setup/dist").addInt(35).addInt(18)));
+  CHECK_EQ(t.last(), "/error /setup/dist : pin 35 is input only, it can't be TRIG");
+  CHECK(r.dispatch(sak::Message("/setup/dist").addInt(4).addInt(4)));
+  CHECK_EQ(t.last(), "/error /setup/dist : TRIG and ECHO must be different pins");
+  CHECK(r.size() == 1);
+  CHECK_EQ(r.serialize(), "/setup/dist i:5 i:18 delay=100 active=0 strob=0\n");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -963,8 +1011,8 @@ static void test_describe() {
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
   // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat,
-  // serial, rfid, display_test
-  CHECK(types == 19);
+  // serial, rfid, dist, display_test
+  CHECK(types == 20);
   CHECK(resources == 2);                         // PWM channel, software serial : chacune une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -1009,6 +1057,7 @@ int main() {
   test_serial_line();
   test_rfid();
   test_soft_serial_shared_limit();
+  test_ultrasonic();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

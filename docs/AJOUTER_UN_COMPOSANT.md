@@ -172,6 +172,23 @@ Le bus est démarré une seule fois, par `i2cBus::wire()`. Si le composant écho
 
 On regroupe les valeurs dans une `struct` qui sait se comparer (`operator==`), et on surcharge `publish()` pour choisir les messages envoyés. Voir `MPU9250.h` (3 messages) ou `Accelerometer.h` (1 message, 3 valeurs). Pour réinitialiser le capteur quand on le réactive, on surcharge `onActiveChanged(bool)`.
 
+### Mesurer un temps sans attendre (interruption)
+
+Pour mesurer la durée d'une impulsion (capteur à ultrasons…), on n'utilise pas `pulseIn()`, qui bloque l'ESP pendant la mesure. On attache plutôt une interruption à la broche, qui note l'heure des fronts. `update()` lit le résultat quand il est prêt. Voir `UltraSonic.h` :
+
+```cpp
+volatile uint32_t riseUs = 0, fallUs = 0;   // volatile : modifiés par l'interruption
+static void IRAM_ATTR onEcho(void* arg) {    // IRAM_ATTR : obligatoire sur ESP32
+  UltraSonic* self = static_cast<UltraSonic*>(arg);
+  if (digitalRead(self->echo)) self->riseUs = micros();
+  else self->fallUs = micros();
+}
+// dans le constructeur :
+attachInterruptArg(echo, onEcho, this, CHANGE);
+```
+
+Une interruption doit rester très courte : noter une heure ou lever un drapeau, puis laisser `update()` faire les calculs et les envois OSC.
+
 ### Lisser une valeur
 
 `sak::MovingAverage<T, N>` (dans `core/`) fait la moyenne des N dernières valeurs, sans boucle : la somme est tenue à jour à chaque ajout. Voir `HeartBeat.h`.

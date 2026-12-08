@@ -303,25 +303,6 @@ void setup() {
     });
   }
 
-  { // ULTRASONIC DISTANCE SENSOR
-    /*
-      ULTRASONIC DISTANCE SENSOR
-      -> /setup/dist [PIN_TRIG, PIN_ECHO]
-      <- /dist/status id
-      <- /dist/id VALUE
-    */
-    IN com.onMessage("/setup/dist", "ii", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::UltraSonic( msg.getInt(0), msg.getInt(1), {
-          [](Devices::Base * device, float value) {
-            EasyOsc::MessageOSC("/dist/" + String(device->getN())).add(value).send(&com);
-          }
-        }));
-        OUT EasyOsc::MessageOSC("/dist/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-      }
-    });
-  }
-
   { // TempHumidity
     /*
       TempHumidity SENSOR
@@ -412,9 +393,10 @@ void setup() {
         int type = Tools::getString(line, ' ', 0).toInt();
         switch (type)
         {
-        case Devices::Base::TYPE::ULTRA_SONIC :
-          OUT EasyOsc::MessageOSC("/setup/dist").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/dist/" + String(devices.at(devices.size()-1)->getN()) + "/active").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::ULTRA_SONIC : // "type trig echo active"
+          router.restore("/setup/dist i:" + Tools::getString(line, ' ', 1)
+                         + " i:" + Tools::getString(line, ' ', 2)
+                         + " active=" + Tools::getString(line, ' ', 3));
           break;
         /* Anciennes sauvegardes de composants migrés vers modules/ :
            on les convertit au nouveau format. */

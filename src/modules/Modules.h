@@ -27,5 +27,6 @@
 #include "HeartBeat.h"
 #include "SerialLine.h"
 #include "RFID.h"
+#include "UltraSonic.h"
 
 #endif

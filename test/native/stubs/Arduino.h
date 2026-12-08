@@ -57,6 +57,8 @@ class String {
 #define INPUT_PULLUP 0x05
 #define LOW  0
 #define HIGH 1
+#define CHANGE 0x03
+#define IRAM_ATTR
 
 namespace stub {
   extern uint32_t now;
@@ -66,8 +68,15 @@ namespace stub {
   extern int risingEdges[64];     // nombre de passages LOW -> HIGH (impulsions)
   extern uint16_t analogLevels[64];
   extern uint16_t touchLevels[64];
+  extern uint32_t nowUs;                           // micros()
+  // interruptions attachées : fonction + argument par broche
+  extern void (*isr[64])(void*);
+  extern void* isrArg[64];
 }
 inline uint32_t millis() { return stub::now; }
+inline uint32_t micros() { return stub::nowUs; }
+inline void attachInterruptArg(uint8_t p, void (*fn)(void*), void* arg, int) { stub::isr[p] = fn; stub::isrArg[p] = arg; }
+inline void detachInterrupt(uint8_t p) { stub::isr[p] = nullptr; stub::isrArg[p] = nullptr; }
 inline void pinMode(uint8_t p, uint8_t m) { stub::pinModes[p] = m; }
 inline int digitalRead(uint8_t p) { return stub::digitalLevels[p]; }
 inline void digitalWrite(uint8_t p, uint8_t v) {

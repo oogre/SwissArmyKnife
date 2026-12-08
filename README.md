@@ -242,15 +242,20 @@ Temperature Humidity sensor are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 1
 
 ### Ultrasonic/Distance Sensor
 
-Ultrasonic sensor are available on (TRIG_PIN) & (ECHO_PIN) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
+Capteur HC-SR04 (ou compatible en mode impulsion). TRIG on : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33 – ECHO on any of these, or 34 to 39</br>
 (ID) will be sequentially attributed from 0 to 7</br>
-(VALUE) will depend on Ultrasonic sensor from 0 to ...
+(VALUE) : distance in cm (float), -1 when nothing is detected (no echo, out of range, sensor unplugged). Measuring never blocks the ESP.
+
+> ⚠ Le HC-SR04 est en 5 V : sa broche ECHO renvoie 5 V. Mettre un pont diviseur (ex. 1 kΩ / 2 kΩ) sur ECHO, ou utiliser un module 3,3 V. Deux capteurs tournés vers la même zone peuvent capter l'écho l'un de l'autre.
 
 | i/o 	| OSC Address 	  | DATA   	                              | Description                         	                |
 |-----	|-------------	  |--------	                              |-------------------------------------	                |
 | ->  	| /setup/dist     | (TRIG_PIN) Integer (ECHO_PIN) Integer | set (TRIG_PIN) & (ECHO_PIN) to be read as a dist sensor |
 | <-  	| /dist/(ID)/status 	  | (ID) Integer                          | ESP confirms by reply the (ID) of this dist sensor      |
-| <-  	| /dist/(ID) 	  | (VALUE) Integer                       | At every loop ESP send distance sensor state (VALUE)    |
+| <-  	| /dist/(ID) 	  | (VALUE) Float                       | sent when the distance changes    |
+| ->  	| /dist/(ID)/delay 	| (DELAY) Integer          | minimum time between 2 messages (default 100) ; one measure every 60 ms at most          |
+| ->  	| /dist/(ID)/active 	| (ACTIVE) Integer         |  0 : stop measuring 1 : measure           |
+| ->  	| /dist/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 ### DigitalOut
 
