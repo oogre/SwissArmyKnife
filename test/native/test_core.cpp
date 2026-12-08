@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <vector>
 #include <map>
+#include <deque>
 #include "Arduino.h"
 #include "core/Core.h"
 #include "modules/Modules.h"
@@ -23,6 +24,10 @@ namespace stub {
   // MMA7660
   float mma[3] = {0, 0, 0};
   int mmaInits = 0;
+  // MAX30105
+  bool maxBeginOk = true;
+  uint32_t maxSpeed = 0;
+  std::deque<uint32_t> maxSamples;
 }
 TwoWire Wire;
 
@@ -79,6 +84,9 @@ static void reset() {
   stub::i2cWrites.clear();
   stub::mma[0] = stub::mma[1] = stub::mma[2] = 0;
   stub::mmaInits = 0;
+  stub::maxBeginOk = true;
+  stub::maxSpeed = 0;
+  stub::maxSamples.clear();
   for (int n = 0; n < 64; n++) { stub::pinModes[n] = 0; stub::digitalLevels[n] = 0; stub::outputLevels[n] = 0; stub::risingEdges[n] = 0; stub::analogLevels[n] = 0; stub::touchLevels[n] = 0; }
   stub::now = 1000;
 }
@@ -761,6 +769,68 @@ static void test_i2c_burn_roundtrip() {
   CHECK(t3.last().startsWith("/error /setup/LCD : no I2C device"));
 }
 
+static void test_moving_average() {
+  sak::MovingAverage<int32_t, 3> avg;
+  CHECK(!avg.full() && avg.average() == 0);
+  avg.add(60); avg.add(90);
+  CHECK(!avg.full() && avg.size() == 2 && avg.average() == 75);
+  avg.add(120);
+  CHECK(avg.full() && avg.average() == 90);
+  avg.add(30);                                   // 60 sort : (90 + 120 + 30) / 3
+  CHECK(avg.average() == 80);
+  avg.add(30); avg.add(30);
+  CHECK(avg.average() == 30);
+  avg.reset();
+  CHECK(avg.size() == 0 && avg.average() == 0);
+  sak::MovingAverage<float, 2> f;
+  f.add(1.0f); f.add(2.0f);
+  CHECK(f.average() == 1.5f);
+}
+
+static void test_heartbeat() {
+  reset(); FakeTransport t; sak::Router r(t);
+  CHECK(r.dispatch(sak::Message("/setup/heartBeat")));
+  CHECK_EQ(t.last(), "/error /setup/heartBeat : no I2C device at 0x57 (check wiring : SDA 21, SCL 22)");
+  stub::i2cPresent[0x57] = true;
+  stub::maxBeginOk = false;
+  CHECK(r.dispatch(sak::Message("/setup/heartBeat")));
+  CHECK_EQ(t.last(), "/error /setup/heartBeat : device at 0x57 is not a MAX3010x");
+  stub::maxBeginOk = true;
+  CHECK(r.dispatch(sak::Message("/setup/heartBeat")));
+  CHECK_EQ(t.last(), "/heartBeat/0/status 0");        // plus de "/" final
+  CHECK(stub::maxSpeed == 100000);                     // le bus reste à 100 kHz
+
+  t.clear(); r.update();
+  CHECK_EQ(t.last(), "/heartBeat/0 -1");               // pas de doigt
+  // doigt posé : un battement (échantillon impair) toutes les secondes = 60 BPM
+  for (int beat = 0; beat < 6; beat++) {
+    stub::now += 1000;
+    stub::maxSamples.push_back(80000);
+    stub::maxSamples.push_back(80001);
+    r.update();
+    if (beat == 0) CHECK_EQ(t.last(), "/heartBeat/0 0");  // moyenne en cours
+  }
+  CHECK_EQ(t.last(), "/heartBeat/0 60");
+  int sent = t.sent.size();
+  stub::now += 50; stub::maxSamples.push_back(80000); r.update();
+  CHECK((int)t.sent.size() == sent);                   // inchangé : rien d'envoyé
+
+  // un faux battement trop rapproché (300 BPM) est ignoré
+  stub::now += 200; stub::maxSamples.push_back(80001); r.update();
+  stub::now += 200; r.update();
+  CHECK_EQ(t.last(), "/heartBeat/0 60");
+
+  // doigt retiré puis reposé : on repart de zéro
+  stub::now += 200; stub::maxSamples.push_back(1000); r.update();
+  CHECK_EQ(t.last(), "/heartBeat/0 -1");
+  stub::now += 200; stub::maxSamples.push_back(80000); r.update();
+  CHECK_EQ(t.last(), "/heartBeat/0 0");
+
+  CHECK(r.dispatch(sak::Message("/setup/heartBeat")));
+  CHECK_EQ(t.last(), "/error /setup/heartBeat : too many heartBeat (max 1)");
+  CHECK_EQ(r.serialize(), "/setup/heartBeat delay=100 active=1 strob=0\n");
+}
+
 static void test_describe() {
   reset(); FakeTransport t; sak::Router r(t);
   CHECK(r.dispatch(sak::Message("/describe")));
@@ -778,8 +848,8 @@ static void test_describe() {
     }
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
-  // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, display_test
-  CHECK(types == 16);
+  // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat, display_test
+  CHECK(types == 17);
   CHECK(resources == 1);                         // partagée par 3 types : listée une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -819,6 +889,8 @@ int main() {
   test_mpu9250();
   test_accelerometer();
   test_i2c_burn_roundtrip();
+  test_moving_average();
+  test_heartbeat();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

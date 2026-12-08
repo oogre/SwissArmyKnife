@@ -280,27 +280,6 @@ void setup() {
     });
   }
   
-  { // HEARTBEAT
-    /*
-      HEARTBEAT
-      -> /setup/heartBeat
-      <- /heartBeat/status id
-      <- /heartBeat/ID VALUE
-    */
-    IN com.onMessage("/setup/heartBeat", "", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::HeartBeat({
-          [](Devices::Base * device, int32_t value) {
-            OUT EasyOsc::MessageOSC("/heartBeat/" + String(device->getN())).add(value).send(&com).toString();
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/heartBeat/" + String(device->getN()) + "/status/").add(device->getN()).send(&com).toString();
-      }
-    });
-  }
-
-
   { // STRIP
     /*
       STRIP
@@ -483,9 +462,9 @@ void setup() {
           break;
         case Devices::Base::TYPE::DIGITAL_OUT : // "type pin"
           if (items == 0) {
-            /* L'ancien LCD s'enregistrait par erreur comme DIGITAL_OUT, sans broche :
-               ce n'est pas une sortie (qui serait recréée sur la GPIO 0) mais un LCD. */
-            router.restore("/setup/LCD");
+            /* L'ancien LCD et l'ancien HeartBeat s'enregistraient par erreur comme
+               DIGITAL_OUT, sans broche. On ne peut pas savoir lequel : on ignore
+               la ligne (refaire le setup puis /burn après la mise à jour). */
             break;
           }
           router.restore("/setup/output i:" + Tools::getString(line, ' ', 1));
@@ -518,7 +497,7 @@ void setup() {
                          + " i:" + Tools::getString(line, ' ', 3));
           break;
         case Devices::Base::TYPE::HEARTBEAT :
-          OUT EasyOsc::MessageOSC("/setup/heartBeat").loopBack(&com).toString();
+          /* jamais écrit : l'ancien HeartBeat s'enregistrait comme DIGITAL_OUT */
           break;
         case Devices::Base::TYPE::LCD_I2C :
           router.restore("/setup/LCD");

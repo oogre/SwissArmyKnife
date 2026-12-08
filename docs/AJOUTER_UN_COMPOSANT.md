@@ -172,6 +172,16 @@ Le bus est démarré une seule fois, par `i2cBus::wire()`. Si le composant écho
 
 On regroupe les valeurs dans une `struct` qui sait se comparer (`operator==`), et on surcharge `publish()` pour choisir les messages envoyés. Voir `MPU9250.h` (3 messages) ou `Accelerometer.h` (1 message, 3 valeurs). Pour réinitialiser le capteur quand on le réactive, on surcharge `onActiveChanged(bool)`.
 
+### Lisser une valeur
+
+`sak::MovingAverage<T, N>` (dans `core/`) fait la moyenne des N dernières valeurs, sans boucle : la somme est tenue à jour à chaque ajout. Voir `HeartBeat.h`.
+
+```cpp
+sak::MovingAverage<int32_t, 5> beats;
+beats.add(bpm);
+if (beats.full()) return beats.average();
+```
+
 ### Recevoir un blob
 
 Une commande de signature `"b"` reçoit un blob OSC (des octets bruts). On le lit avec `m.getBlob(0)`, qui renvoie un `std::vector<uint8_t>`. Voir `OLED.h`.

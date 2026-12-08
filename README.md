@@ -149,18 +149,17 @@ Potentiometer are available on (PIN_NUM) : 32, 33, 34, 35</br>
 
 ### HeartBeat
 
-HeartBeat MAX30102 are available on (PIN_NUM) : 21 SDA 22 SCL </br>
-(ID) will be sequentially attributed from 0 to 2</br>
-(VALUE) will depend on HeartBeat between 45 and 180
-noFinger will say -1
-no Average will say 0
+Capteur de pouls MAX30102 / MAX30105, en I2C (voir la section I2C plus bas) : SDA 21, SCL 22, adresse fixe 0x57, un seul par bus.</br>
+(VALUE) : -1 sans doigt, 0 pendant le calcul de la moyenne, puis le pouls moyen des 5 derniers battements (45 à 180). La moyenne repart de zéro quand on retire le doigt.
 
 | i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
 |-----	|-------------	      |--------	                   |-------------------------------------	             |
 | ->  	| /setup/heartBeat|           | NOTHING         |
 | <-  	| /heartBeat/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this MAX30102|
-| <-  	| /heartBeat/(ID) 	      | (VALUE) Integer            | At every loop ESP send MAX30102 state (VALUE)  |
-
+| <-  	| /heartBeat/(ID) 	      | (VALUE) Integer            | sent when (VALUE) changes  |
+| ->  	| /heartBeat/(ID)/delay 	| (DELAY) Integer          | minimum time between 2 messages (default 100)           |
+| ->  	| /heartBeat/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /heartBeat/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 ### Rotary Encoder
 
@@ -314,7 +313,7 @@ Speed 0 : one step every 20 ms (50 steps/s) – Speed 100 : one step every 3 ms 
 | <-  	| /stepper/(ID)/dist/status | (STEPS) Integer   | get (STEPS) to confirm      |
 | <-  	| /stepper/(ID)/dist/status | 0 Integer   | sent when the move is finished      |
 
-### I2C : LCD, Oled, MPU9250, Accelerometer
+### I2C : LCD, Oled, MPU9250, Accelerometer, HeartBeat
 
 Tous les modules I2C partagent le même bus : **SDA sur GPIO 21, SCL sur GPIO 22**. On peut les combiner librement tant que leurs adresses sont différentes. Au setup, l'ESP vérifie qu'un module répond bien à l'adresse demandée et qu'elle n'est pas déjà utilisée. Sinon, il répond par exemple `/error "/setup/LCD : no I2C device at 0x27 (check wiring : SDA 21, SCL 22)"` ou `/error "/setup/LCD : I2C address 0x27 already used"`.
 
@@ -324,6 +323,7 @@ Tous les modules I2C partagent le même bus : **SDA sur GPIO 21, SCL sur GPIO 22
 | Oled | 0x3C (60) | 0x3D (61) |
 | MPU9250 | 0x68 (104) | 0x69 (105), broche AD0 à 3,3 V |
 | Accelerometer (MMA7660) | 0x4C (76) | aucune : un seul par bus |
+| HeartBeat (MAX30102) | 0x57 (87) | aucune : un seul par bus |
 
 > ⚠ **5 V** : la plupart des modules LCD I2C sont alimentés en 5 V et tirent SDA/SCL vers 5 V, alors que l'ESP32 et les autres modules sont en 3,3 V. Retirer les résistances de pull-up du module LCD ou utiliser un convertisseur de niveau.
 
