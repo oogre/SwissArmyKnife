@@ -4,9 +4,6 @@
 
 #include "HeartBeat.h"
 #include "Encoder.h"
-#include "AnalogIn.h"
-#include "DigitalOut.h"
-#include "Button.h"
 #include "Touch.h"
 #include "UltraSonic.h"
 #include "RFID.h"

@@ -3,7 +3,9 @@
 #include <Preferences.h>
 #include "Tools.h"
 #include <EasyOsc.h>
-#include "devices/Devices.h"
+#include "devices/Devices.h"   // composants à l'ancien format (en attente de migration)
+#include "core/Core.h"
+#include "modules/Modules.h"   // composants au nouveau format
 
 #define OUT Serial<<"<- "<<
 #define IN Serial<<"-> "<<
@@ -11,6 +13,47 @@
 Preferences prefs;
 EasyOsc com;
 uint32_t wait;
+
+/*
+  Seul point de contact entre le noyau (src/core) et EasyOsc.
+  Le noyau ne connaît que sak::Message ; on convertit ici dans les deux sens.
+*/
+struct EasyOscTransport : sak::Transport {
+  void send(const sak::Message& m) override {
+    EasyOsc::MessageOSC out(m.address);
+    for (size_t n = 0; n < m.args.size(); n++) {
+      const sak::Value& v = m.args[n];
+      switch (v.type) {
+        case 'i': out.add((int32_t)v.i); break;
+        case 'f': out.add((float)v.f);   break;
+        case 's': out.add(v.s);          break;
+      }
+    }
+    out.send(&com);
+    // On n'affiche pas les valeurs des capteurs (trop fréquentes), seulement le reste.
+    if (m.address.endsWith("/status") || m.address.startsWith("/error") || m.address.startsWith("/describe")) {
+      OUT m.toString() + "\n";
+    }
+  }
+};
+
+sak::Message fromOsc(OSCMessage & msg) {
+  char buffer[128];
+  msg.getAddress(buffer);
+  sak::Message m{String(buffer)};
+  for (int n = 0; n < msg.size(); n++) {
+    switch (msg.getType(n)) {
+      case 'i': m.addInt(msg.getInt(n)); break;
+      case 'f': m.addFloat(msg.getFloat(n)); break;
+      case 's': msg.getString(n, buffer, sizeof(buffer)); m.addString(String(buffer)); break;
+      default : m.addValue(sak::Value::Unsupported(msg.getType(n))); break;
+    }
+  }
+  return m;
+}
+
+EasyOscTransport transport;
+sak::Router router(transport);
 
 void setup() {
   Serial.begin(115200);
@@ -60,11 +103,14 @@ void setup() {
     return true;
   });
   
-  /* ON RECEIVING VALID OSC MESSAGE BLINK BUILTIN_LED */
+  /* ON RECEIVING VALID OSC MESSAGE BLINK BUILTIN_LED
+     + transmet le message au Router (composants du dossier modules/).
+     Si le Router ne le connaît pas, EasyOsc le passe ensuite aux handlers ci-dessous. */
   IN com.onMessage("*", {
     [](OSCMessage & msg) {
       pinMode(2, OUTPUT);
       digitalWrite(2, !digitalRead(2));
+      router.dispatch(fromOsc(msg));
     }
   });
 
@@ -228,40 +274,6 @@ void setup() {
     });
   }
   
-  { // POTENTIOMETER
-    /*
-      POTENTIOMETER
-      -> /setup/potentiometer [PIN]
-      <- /potentiometer/status id
-      <- /potentiometer/ID VALUE
-    */
-    IN com.onMessage("/setup/potentiometer", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::AnalogIn( msg.getInt(0), {
-          [](Devices::Base * device, uint16_t value) {
-            EasyOsc::MessageOSC("/potentiometer/" + String(device->getN())).add(value).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/potentiometer/" + String(device->getN()) + "/status/").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/potentiometer/" + String(device->getN()) + "/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::AnalogIn>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/potentiometer/" + String(device->getN()) + "/delay/status/").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/potentiometer/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::AnalogIn>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/potentiometer/" + String(device->getN()) + "/active/status/").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
   { // HEARTBEAT
     /*
       HEARTBEAT
@@ -469,29 +481,6 @@ void setup() {
     });
   }
   
-  { // OUTPUT
-    /*
-      OUTPUT
-      -> /setup/output [PIN]
-      <- /output/status id
-      -> /output/id [VALUE (0 is LOW larger is HIGH)]
-    */
-    IN com.onMessage("/setup/output", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::DigitalOut(msg.getInt(0)));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/output/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/output/" + String(device->getN()) + "/run", "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::DigitalOut>(id);
-            device->setValue(msg.getInt(0) == 0 ? LOW : HIGH);
-            OUT EasyOsc::MessageOSC("/output/" + String(device->getN()) + "/run/status").add(device->getValue()).send(&com).toString();
-          }
-        });
-      }
-    });
-  }
-
   { // STRIP
     /*
       STRIP
@@ -536,106 +525,6 @@ void setup() {
     });
   }
 
-  { // INPUT
-    /*
-      INPUT
-      -> /setup/input [PIN]
-      <- /input/status id
-      <- /input VALUE
-    */
-    IN com.onMessage("/setup/input", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Button( msg.getInt(0), INPUT, {
-          [](Devices::Base * device, bool value) {
-            EasyOsc::MessageOSC("/input/" + String(device->getN())).add(value).send(&com);
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/input/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/input/"+ String(device->getN())+"/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Button>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/input/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-
-        IN com.onMessage("/input/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Button>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/input/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/input/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/input/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/input/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/input/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
-  { // INPUT_PULLUP
-    /*
-      INPUT_PULLUP
-      -> /setup/input_pullup [PIN]
-      <- /input_pullup/status id
-      <- /input_pullup VALUE
-    */
-    IN com.onMessage("/setup/input_pullup", "i", {
-      [](OSCMessage & msg) {
-        auto device = addDevice(new Devices::Button( msg.getInt(0), INPUT_PULLUP, {
-          [](Devices::Base * device, bool value) {
-            OUT EasyOsc::MessageOSC("/input_pullup/" + String(device->getN())).add(value).send(&com).toString();
-          }
-        }));
-        uint8_t id = device->getID();
-        OUT EasyOsc::MessageOSC("/input_pullup/" + String(device->getN()) + "/status").add(device->getN()).send(&com).toString();
-        IN com.onMessage("/input_pullup/"+ String(device->getN())+"/delay" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Button>(id);
-            device->setDelay(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/input_pullup/" + String(device->getN()) + "/delay/status").add((uint16_t)device->getDelay()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/input_pullup/"+ String(device->getN())+"/active" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Button>(id);
-            device->setActive(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/input_pullup/" + String(device->getN()) + "/active/status").add((uint16_t)device->getActive()).send(&com).toString();
-          }
-        });
-        IN com.onMessage("/input_pullup/"+ String(device->getN())+"/strob" , "i", {
-          [id](OSCMessage & msg) {
-            auto device = getDevice<Devices::Button>(id);
-            device->setStrob(msg.getInt(0));
-            OUT EasyOsc::MessageOSC("/input_pullup/" + String(device->getN()) + "/active/strob").add((uint16_t)device->getStrob()).send(&com).toString();
-          }
-        });
-      }
-    });
-
-    IN com.onMessage("/input_pullup/last/delay", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/input_pullup/" + String(devices.at(devices.size()-1)->getN()) + "/delay").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-
-    IN com.onMessage("/input_pullup/last/active", "i", {
-      [](OSCMessage & msg) {
-          OUT EasyOsc::MessageOSC("/input_pullup/" + String(devices.at(devices.size()-1)->getN()) + "/active").add(msg.getInt(0)).loopBack(&com).toString();
-      }
-    });
-  }
-  
   { // TOUCH
     /*
       TOUCH - CAPACITIVE SENSOR
@@ -1034,6 +923,7 @@ void setup() {
         for (auto device : devices) {
           _devices += device->toString() + "\n";
         }
+        _devices += router.serialize();   // nouveau format : une ligne "/setup/..." par composant
         prefs.putString("burn", _devices);
       }
     });
@@ -1057,6 +947,10 @@ void setup() {
       int lines = Tools::countChar(burned, '\n');
       for(int i = 0 ; i < lines ; i ++){
         String line = Tools::getString(burned, '\n', i);
+        if (line.startsWith("/")) {      // nouveau format, rejoué directement (sans loopBack)
+          router.restore(line);
+          continue;
+        }
         int items = Tools::countChar(line, ' ');
         int type = Tools::getString(line, ' ', 0).toInt();
         switch (type)
@@ -1077,24 +971,21 @@ void setup() {
           OUT EasyOsc::MessageOSC("/polyButton/last/active").add((uint16_t)Tools::getString(line, ' ', 1 + Devices::PolyButton::MAX_PIN+1).toInt()).loopBack(&com).toString();
           /* END TO TEST */
         break;
-        case Devices::Base::TYPE::BUTTON :
-          if(INPUT == Tools::getString(line, ' ', 2).toInt()){
-            OUT EasyOsc::MessageOSC("/setup/input").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
-            OUT EasyOsc::MessageOSC("/input/last/delay").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
-            OUT EasyOsc::MessageOSC("/input/last/active").add((uint16_t)Tools::getString(line, ' ', 4).toInt()).loopBack(&com).toString();
-          }else if(INPUT_PULLUP== Tools::getString(line, ' ', 2).toInt()){
-            OUT EasyOsc::MessageOSC("/setup/input_pullup").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
-            OUT EasyOsc::MessageOSC("/input_pullup/last/delay").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
-            OUT EasyOsc::MessageOSC("/input_pullup/last/active").add((uint16_t)Tools::getString(line, ' ', 4).toInt()).loopBack(&com).toString();
-          }
+        /* Anciennes sauvegardes de composants migrés vers modules/ :
+           on les convertit au nouveau format. */
+        case Devices::Base::TYPE::BUTTON : // "type pin mode delay active"
+          router.restore(String(INPUT_PULLUP == Tools::getString(line, ' ', 2).toInt() ? "/setup/input_pullup" : "/setup/input")
+                         + " i:" + Tools::getString(line, ' ', 1)
+                         + " delay=" + Tools::getString(line, ' ', 3)
+                         + " active=" + Tools::getString(line, ' ', 4));
           break;
-        case Devices::Base::TYPE::DIGITAL_OUT :
-          OUT EasyOsc::MessageOSC("/setup/output").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::DIGITAL_OUT : // "type pin"
+          router.restore("/setup/output i:" + Tools::getString(line, ' ', 1));
           break;
-        case Devices::Base::TYPE::ANALOG_IN :
-          OUT EasyOsc::MessageOSC("/setup/potentiometer").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/potentiometer/last/delay").add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
-          OUT EasyOsc::MessageOSC("/potentiometer/last/active").add((uint16_t)Tools::getString(line, ' ', 3).toInt()).loopBack(&com).toString();
+        case Devices::Base::TYPE::ANALOG_IN : // "type pin delay active"
+          router.restore("/setup/potentiometer i:" + Tools::getString(line, ' ', 1)
+                         + " delay=" + Tools::getString(line, ' ', 2)
+                         + " active=" + Tools::getString(line, ' ', 3));
           break;
         case Devices::Base::TYPE::ENCODER :
           OUT EasyOsc::MessageOSC("/setup/encoder").add((uint16_t)Tools::getString(line, ' ', 1).toInt()).add((uint16_t)Tools::getString(line, ' ', 2).toInt()).loopBack(&com).toString();
@@ -1166,6 +1057,7 @@ void loop() {
   for (auto device : devices) {
     device->run();
   }
+  router.update();
 
   if(wait>0){
     delay(wait);

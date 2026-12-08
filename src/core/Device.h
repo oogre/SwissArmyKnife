@@ -1,0 +1,143 @@
+#ifndef SAK_CORE_DEVICE_H
+#define SAK_CORE_DEVICE_H
+
+/*
+  Device : classe de base de tous les composants au nouveau format.
+
+  Un composant déclare dans son constructeur :
+    - ses paramètres   : addParam("delay", readDelay)
+        -> /<type>/<n>/delay [i]   règle la valeur et répond /<type>/<n>/delay/status
+        -> /<type>/<n>/delay       (sans argument) renvoie seulement la valeur
+        -> les paramètres sont sauvegardés automatiquement par /burn
+    - ses commandes    : addCommand("run", "i", [this](const Message& m){ ... })
+        -> /<type>/<n>/run [i]
+
+  Il n'écrit jamais d'adresse OSC à la main : path(), send(), reply()
+  construisent "/<type>/<n>/..." pour lui.
+*/
+
+#include <Arduino.h>
+#include <functional>
+#include <vector>
+#include "Message.h"
+
+namespace sak {
+
+  class Transport {
+    public :
+      virtual ~Transport() {}
+      virtual void send(const Message& message) = 0;
+  };
+
+  class Device {
+    public :
+      struct Param {
+        String name;
+        std::function<int32_t()>     get;
+        std::function<void(int32_t)> set;
+      };
+
+      struct Command {
+        String name;
+        String signature;
+        std::function<void(const Message&)> run;
+      };
+
+      enum HandleResult { HANDLED, UNKNOWN, BAD_SIGNATURE };
+
+      virtual ~Device() {}
+
+      // Appelé une fois, après attach(), quand le composant connaît son adresse.
+      virtual void begin() {}
+      // Appelé à chaque loop().
+      virtual void update() {}
+
+      /* ---- identité, donnée par le Router ---- */
+      void attach(const char* typeName, uint8_t index, Transport* transport, const Message& setup) {
+        _typeName  = typeName;
+        _index     = index;
+        _transport = transport;
+        _setup     = setup;
+      }
+      const char*    typeName() const { return _typeName; }
+      uint8_t        index() const    { return _index; }
+      const Message& setupMessage() const { return _setup; }
+      String         path() const     { return "/" + String(_typeName) + "/" + String((int)_index); }
+
+      /* ---- appelé par le Router pour /<type>/<n>/<name> ---- */
+      HandleResult handle(const String& name, const Message& message, String& expected) {
+        for (size_t n = 0; n < _params.size(); n++) {
+          Param& p = _params[n];
+          if (p.name != name) continue;
+          if (message.matches("i")) p.set(message.getInt(0));
+          else if (!message.matches("")) { expected = "\"i\" or \"\""; return BAD_SIGNATURE; }
+          reply(p.name, p.get());
+          return HANDLED;
+        }
+        bool nameFound = false;
+        for (size_t n = 0; n < _commands.size(); n++) {
+          Command& c = _commands[n];
+          if (c.name != name) continue;
+          nameFound = true;
+          // Plusieurs commandes peuvent partager un nom avec des signatures
+          // différentes (ex. clear "" et clear "i").
+          if (message.matches(c.signature)) { c.run(message); return HANDLED; }
+          String quoted = "\"" + c.signature + "\"";
+          expected = expected.length() ? expected + " or " + quoted : quoted;
+        }
+        return nameFound ? BAD_SIGNATURE : UNKNOWN;
+      }
+
+      bool setParam(const String& name, int32_t value) {
+        for (size_t n = 0; n < _params.size(); n++) {
+          if (_params[n].name == name) { _params[n].set(value); return true; }
+        }
+        return false;
+      }
+
+      const std::vector<Param>&   params() const   { return _params; }
+      const std::vector<Command>& commands() const { return _commands; }
+
+    protected :
+      /* ---- outils pour les composants ---- */
+      void addParam(const char* name, std::function<int32_t()> get, std::function<void(int32_t)> set) {
+        Param p; p.name = name; p.get = get; p.set = set;
+        _params.push_back(p);
+      }
+      void addParam(const char* name, uint32_t& ref) {
+        uint32_t* ptr = &ref;
+        addParam(name, [ptr]() { return (int32_t)*ptr; }, [ptr](int32_t v) { *ptr = v < 0 ? 0 : (uint32_t)v; });
+      }
+      void addParam(const char* name, int32_t& ref) {
+        int32_t* ptr = &ref;
+        addParam(name, [ptr]() { return *ptr; }, [ptr](int32_t v) { *ptr = v; });
+      }
+      void addParam(const char* name, bool& ref) {
+        bool* ptr = &ref;
+        addParam(name, [ptr]() { return (int32_t)(*ptr ? 1 : 0); }, [ptr](int32_t v) { *ptr = v == 1; });
+      }
+
+      void addCommand(const char* name, const char* signature, std::function<void(const Message&)> run) {
+        Command c; c.name = name; c.signature = signature; c.run = run;
+        _commands.push_back(c);
+      }
+
+      void send(const Message& message) {
+        if (_transport) _transport->send(message);
+      }
+      // /<type>/<n>/<name>/status value
+      void reply(const String& name, int32_t value) {
+        send(Message(path() + "/" + name + "/status").addInt(value));
+      }
+
+    private :
+      const char* _typeName = "";
+      uint8_t     _index = 0;
+      Transport*  _transport = nullptr;
+      Message     _setup;
+      std::vector<Param>   _params;
+      std::vector<Command> _commands;
+  };
+}
+
+#endif /* SAK_CORE_DEVICE_H */

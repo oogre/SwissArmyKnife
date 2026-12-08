@@ -1,0 +1,17 @@
+#ifndef SAK_MODULES_H
+#define SAK_MODULES_H
+
+/*
+  Liste des composants au nouveau format.
+  Ajouter un composant = créer modules/MonComposant.h + une ligne ici.
+  (Voir docs/AJOUTER_UN_COMPOSANT.md)
+
+  Ce fichier ne doit être inclus que depuis main.cpp : chaque inclusion
+  enregistre les types dans le registre.
+*/
+
+#include "Potentiometer.h"
+#include "DigitalInput.h"
+#include "DigitalOutput.h"
+
+#endif
