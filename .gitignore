@@ -6,3 +6,6 @@
 
 # macOS
 .DS_Store
+
+# généré par scripts/upload.mjs, propre à chaque carte
+src/DeviceName.h

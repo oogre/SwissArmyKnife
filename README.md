@@ -11,6 +11,18 @@ Le firmware s'installe avec **PlatformIO** (extension VS Code ou ligne de comman
 
 Pour vérifier le noyau sans carte : `./test/native/run.sh`.
 
+### Flasher une série de cartes avec un nom unique
+
+`scripts/upload.mjs` (nécessite [zx](https://github.com/google/zx) : `npm i -g zx`) flashe la carte branchée avec le premier nom de `scripts/device_names.txt`. Ce nom devient le point d'accès WiFi, et sa version simplifiée le nom réseau (« Téngkōng » → `tengkong.local`).
+
+```sh
+./scripts/upload.mjs                    # depuis n'importe quel dossier
+./scripts/upload.mjs --port /dev/cu.usbserial-0001
+./scripts/upload.mjs --erase            # efface aussi les réglages gardés en mémoire
+```
+
+Le nom n'est retiré de la liste que si l'upload réussit. Il est alors noté dans `scripts/flashed.csv`, avec l'adresse MAC de la carte. Sans le script, la carte s'appelle `SwissArmyKnife` (`knife.local`).
+
 ## Default WiFi Configuration
 
 |             |                   |

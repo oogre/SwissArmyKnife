@@ -4,6 +4,23 @@
 #include "Tools.h"
 #include <EasyOsc.h>
 #include "core/Core.h"
+
+/*
+  Nom de la carte : point d'accès WiFi (SSID) et nom réseau (hostname.local).
+  scripts/upload.mjs génère src/DeviceName.h (ignoré par git) avec un nom
+  unique pour chaque carte. Sans ce fichier, les valeurs par défaut s'appliquent.
+  Ce ne sont que des valeurs par défaut : un SSID ou un hostname réglé par OSC
+  et gardé en mémoire reste prioritaire.
+*/
+#if __has_include("DeviceName.h")
+#include "DeviceName.h"
+#endif
+#ifndef DEVICE_NAME
+#define DEVICE_NAME "SwissArmyKnife"
+#endif
+#ifndef DEVICE_HOSTNAME
+#define DEVICE_HOSTNAME "knife"
+#endif
 #include "modules/Modules.h"   // tous les composants (voir docs/AJOUTER_UN_COMPOSANT.md)
 
 #define OUT Serial<<"<- "<<
@@ -82,9 +99,9 @@ void setup() {
   OUT "\nDONE\n";
 
   EasyOsc::ConnectionConf conf = EasyOsc::ConnectionConf()
-                                 .setSSID(prefs.getString("SSID", "__DEVICE_NAME__"))
+                                 .setSSID(prefs.getString("SSID", DEVICE_NAME))
                                  .setPWD(prefs.getString("PWD", ""))
-                                 .setHostname(prefs.getString("hostname", "knife"))
+                                 .setHostname(prefs.getString("hostname", DEVICE_HOSTNAME))
                                  .setInPort(prefs.getUInt("inPort", 8888))
                                  .setOutPort(prefs.getUInt("outPort", 9999))
                                  .setOutIP(IPAddress(prefs.getUInt("outIP", (uint32_t)IPAddress(192, 168, 4, 255))))
