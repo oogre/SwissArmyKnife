@@ -1195,17 +1195,22 @@ static void test_help_and_describe_commands() {
   reset(); FakeTransport t; sak::Router r(t); FakeSettings s;
   int restarts = 0; uint32_t wait = 0;
   sak::installSystemCommands(r, s, [&restarts]() { restarts++; }, wait);
-  std::vector<String> lines = r.help();
-  CHECK_EQ(lines[0], "/setup/SSID \"s\"  WiFi name (1 to 32 bytes), next startup");
-  bool potentiometer = false, stepper = false, describe = false;
+  std::vector<String> system = r.helpSystem();
+  CHECK_EQ(system[0], "/setup/SSID \"s\"  WiFi name (1 to 32 bytes), next startup");
+  CHECK(system.back().startsWith("/describe "));
+  CHECK(system.size() == 16);                            // 15 commandes + /describe
+
+  std::vector<String> lines = r.helpModules();
+  bool potentiometer = false, stepper = false;
   size_t potAt = 0, stripAt = 0;
   for (size_t n = 0; n < lines.size(); n++) {
+    CHECK(lines[n].startsWith("/setup/"));               // que des composants
     if (lines[n] == "/setup/potentiometer \"i\"") { potentiometer = true; potAt = n; }
     if (lines[n] == "/setup/stepper \"ii[ii]\"") stepper = true;
     if (lines[n] == "/setup/strip \"ii\"") stripAt = n;
-    if (lines[n].startsWith("/describe ")) describe = true;
   }
-  CHECK(potentiometer && stepper && describe);
+  CHECK(potentiometer && stepper);
+  CHECK(lines[0] == "/setup/potentiometer \"i\"");      // premier de Modules.h
   CHECK(potAt < stripAt);                                // dans l'ordre de Modules.h
 
   t.clear();
@@ -1217,6 +1222,36 @@ static void test_help_and_describe_commands() {
   // un composant qui porterait le nom d'un réglage est signalé au démarrage
   r.on("/setup/stepper", "", "test", [](const sak::Message&) {});
   CHECK(r.conflicts().size() == 1);
+}
+
+static void test_addresses_logged_on_creation() {
+  reset(); FakeTransport t; sak::Router r(t);
+  std::vector<String> logged;
+  r.onAddresses([&logged](const String& line) { logged.push_back(line); });
+
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
+  CHECK(logged.size() == 3);
+  CHECK_EQ(logged[0], "/potentiometer/0/delay \"[i]\"");
+  CHECK_EQ(logged[2], "/potentiometer/0/strob \"[i]\"");
+
+  logged.clear();
+  stub::i2cPresent[0x27] = true;
+  r.dispatch(sak::Message("/setup/LCD"));
+  bool clear = false, setCursor = false;
+  for (size_t n = 0; n < logged.size(); n++) {
+    if (logged[n] == "/LCD/0/clear \"[i]\"") clear = true;
+    if (logged[n] == "/LCD/0/setCursor \"ii\"") setCursor = true;
+  }
+  CHECK(clear && setCursor);
+
+  logged.clear();                                       // restauration de /burn : affiché aussi
+  CHECK(r.restore("/setup/output i:2"));
+  CHECK(logged.size() == 1);
+  CHECK_EQ(logged[0], "/output/0/run \"i\"");
+
+  logged.clear();                                       // échec : rien d'affiché
+  r.dispatch(sak::Message("/setup/potentiometer"));
+  CHECK(logged.empty());
 }
 
 static void test_describe() {
@@ -1289,6 +1324,7 @@ int main() {
   test_strip();
   test_system_commands();
   test_help_and_describe_commands();
+  test_addresses_logged_on_creation();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;

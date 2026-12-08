@@ -58,24 +58,33 @@ namespace sak {
       // Problèmes de déclaration détectés au démarrage (à afficher sur le port série).
       const std::vector<String>& conflicts() const { return _conflicts; }
 
-      // Une ligne par adresse comprise, pour le port série au démarrage.
-      std::vector<String> help() const {
+      // Pour le port série au démarrage : une ligne par commande système, avec son aide.
+      std::vector<String> helpSystem() const {
         std::vector<String> lines;
         for (size_t n = 0; n < _commands.size(); n++) {
           const Command& c = _commands[n];
           lines.push_back(c.address + " \"" + c.signature + "\"  " + c.help);
         }
-        lines.push_back("/describe \"\"  " + String("list everything over OSC"));
+        lines.push_back("/describe \"\"  list everything over OSC");
+        return lines;
+      }
+
+      // Pour le port série au démarrage : une ligne par type de composant.
+      std::vector<String> helpModules() const {
+        std::vector<String> lines;
         // Le registre est dans l'ordre inverse des #include : on le remet à l'endroit.
-        std::vector<String> types;
         for (DeviceType* t = DeviceType::head(); t; t = t->next) {
-          types.insert(types.begin(), "/setup/" + String(t->name) + " \"" + t->signature + "\"");
+          lines.insert(lines.begin(), "/setup/" + String(t->name) + " \"" + t->signature + "\"");
         }
-        lines.insert(lines.end(), types.begin(), types.end());
         return lines;
       }
 
       void send(const Message& message) { transport.send(message); }
+
+      // Appelé avec chaque adresse que le composant écoute, quand un composant
+      // est créé (/setup ou restauration de /burn). main.cpp l'affiche sur le
+      // port série ; le noyau, lui, ne dépend pas de Serial.
+      void onAddresses(std::function<void(const String&)> log) { _log = log; }
 
       bool dispatch(const Message& message) {
         std::vector<String> parts = splitPath(message.address);
@@ -247,6 +256,7 @@ namespace sak {
       std::vector<std::unique_ptr<Device> > devices;
       std::vector<Command> _commands;
       std::vector<String>  _conflicts;
+      std::function<void(const String&)> _log;
 
       Device* setup(DeviceType* type, const Message& message, bool sendStatus) {
         if (!message.matches(type->signature)) {
@@ -277,6 +287,10 @@ namespace sak {
         device->attach(type->name, type->count++, &transport, message);
         devices.push_back(std::unique_ptr<Device>(device));
         device->begin();
+        if (_log) {
+          std::vector<String> lines = device->addresses();
+          for (size_t n = 0; n < lines.size(); n++) _log(lines[n]);
+        }
         if (sendStatus) {
           transport.send(Message(device->path() + "/status").addInt(device->index()));
         }

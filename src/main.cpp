@@ -157,6 +157,9 @@ void setup() {
 
   sak::installSystemCommands(router, settings, []() { ESP.restart(); }, wait);
 
+  // Chaque composant créé (par /setup ou par /burn) affiche les adresses qu'il écoute.
+  router.onAddresses([](const String& line) { IN line + "\n"; });
+
   { // composants sauvegardés par /burn
     String burned = prefs.getString("burn", "");
     if (burned != "") {
@@ -172,8 +175,11 @@ void setup() {
     }
   }
 
-  Serial.println("***************** OSC ******************");
-  for (const String& line : router.help()) { IN line + "\n"; }
+  Serial.println("\n***************** OSC ******************");
+  Serial.println("\nSYSTEM SETUP");
+  for (const String& line : router.helpSystem()) { IN line + "\n"; }
+  Serial.println("\nMODULES SETUP");
+  for (const String& line : router.helpModules()) { IN line + "\n"; }
   for (const String& problem : router.conflicts()) { OUT "/error " + problem + "\n"; }
 }
 

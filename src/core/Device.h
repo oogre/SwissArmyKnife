@@ -117,6 +117,20 @@ namespace sak {
         return false;
       }
 
+      // Les adresses OSC que ce composant écoute, avec leur signature :
+      //   /potentiometer/0/delay "[i]"   (un paramètre : une valeur, ou rien pour la lire)
+      //   /LCD/0/setCursor "ii"
+      std::vector<String> addresses() const {
+        std::vector<String> lines;
+        for (size_t n = 0; n < _params.size(); n++) {
+          lines.push_back(path() + "/" + _params[n].name + " \"[i]\"");
+        }
+        for (size_t n = 0; n < _commands.size(); n++) {
+          lines.push_back(path() + "/" + _commands[n].name + " \"" + _commands[n].signature + "\"");
+        }
+        return lines;
+      }
+
       const std::vector<Param>&   params() const   { return _params; }
       const std::vector<Command>& commands() const { return _commands; }
       const std::vector<Call>&    history() const  { return _history; }
