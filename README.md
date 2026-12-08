@@ -57,6 +57,22 @@ Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persiste
 
 
 
+## Messages communs
+
+| i/o 	| OSC Address 	    | DATA   	                        | Description                         	|
+|-----	|-------------	    |--------	                        |-------------------------------------	|
+| ->    | /describe         |                                   | liste les composants disponibles |
+| <-    | /describe/type    | (NAME) String (ARGS) String (MAX) Integer | un message par type de composant |
+| <-    | /error            | (MESSAGE) String                  | erreur lisible (mauvais arguments, trop de composants, composant inconnu…) |
+| ->    | /burn             |                                   | sauvegarde les composants déclarés, ils seront recréés au démarrage |
+| ->    | /clear            |                                   | efface la sauvegarde et redémarre |
+
+Pour **potentiometer, input, input_pullup et output**, un paramètre envoyé **sans argument** renvoie sa valeur actuelle. Par exemple `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`.
+
+## Développer
+
+Pour ajouter un nouveau composant, voir [docs/AJOUTER_UN_COMPOSANT.md](docs/AJOUTER_UN_COMPOSANT.md).
+
 ## Hardware Configuration
 
 Tell the ESP32 what's connected to it's GPIO pin
@@ -76,6 +92,8 @@ Button are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23
 | <-  	| /input/(ID) 	    | (VALUE) Integer            | At every loop ESP send Button state (VALUE)    |
 | ->  	| /input/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
 | <-  	| /input/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /input/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /input/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 
 ##### INPUT_PULLUP MODE
@@ -89,8 +107,6 @@ Button are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23
 | <-  	| /input_pullup/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
 | ->  	| /input_pullup/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 | <-  	| /input_pullup/(ID)/strob/status 	| (STROB) Integer      | confirm the (STROB) status           |
-
-/input_pullup/"+ String(device->getN())+"/strob" 
 
 
 
@@ -124,6 +140,8 @@ Potentiometer are available on (PIN_NUM) : 32, 33, 34, 35</br>
 | <-  	| /potentiometer/(ID) 	      | (VALUE) Integer            | At every loop ESP send potentiometer state (VALUE)  |
 | ->  	| /potentiometer/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
 | <-  	| /potentiometer/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| ->  	| /potentiometer/(ID)/active 	| (ACTIVE) Integer         |  0 : stop reading 1 : read           |
+| ->  	| /potentiometer/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
 
 ### HeartBeat
 
