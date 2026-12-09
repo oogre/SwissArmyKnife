@@ -65,9 +65,11 @@ static int failures = 0, checks = 0;
 
 struct FakeTransport : sak::Transport {
   std::vector<sak::Message> sent;
+  std::vector<sak::Message> debugged;
   void send(const sak::Message& m) override { sent.push_back(m); }
+  void debug(const sak::Message& m) override { debugged.push_back(m); }
   String last() { return sent.empty() ? String("<rien>") : sent.back().toString(); }
-  void clear() { sent.clear(); }
+  void clear() { sent.clear(); debugged.clear(); }
 };
 
 /* Composant de test : commandes de même nom / signatures différentes, argument texte. */
@@ -1242,7 +1244,7 @@ static void test_help_and_describe_commands() {
   std::vector<String> system = r.helpSystem();
   CHECK_EQ(system[0], "/setup/SSID \"s\"  WiFi name (1 to 32 bytes), next startup");
   CHECK(system.back().startsWith("/describe "));
-  CHECK(system.size() == 16);                            // 15 commandes + /describe
+  CHECK(system.size() == 17);                            // 16 commandes + /describe
 
   std::vector<String> lines = r.helpModules();
   bool potentiometer = false, stepper = false;
@@ -1261,11 +1263,57 @@ static void test_help_and_describe_commands() {
   r.dispatch(sak::Message("/describe"));
   int commands = 0;
   for (size_t n = 0; n < t.sent.size(); n++) if (t.sent[n].address == "/describe/command") commands++;
-  CHECK(commands == 15);   // SSID PWD hostname inPort outPort outIP localIP gateway subnet conType wait burn clear reset restart
+  CHECK(commands == 16);   // SSID PWD hostname inPort outPort outIP localIP gateway subnet conType wait debug burn clear reset restart
 
   // un composant qui porterait le nom d'un réglage est signalé au démarrage
   r.on("/setup/stepper", "", "test", [](const sak::Message&) {});
   CHECK(r.conflicts().size() == 1);
+}
+
+static void test_debug() {
+  reset(); FakeTransport t; sak::Router r(t); FakeSettings s;
+  uint32_t wait = 0;
+  sak::installSystemCommands(r, s, []() {}, wait);
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(35));
+
+  // par défaut : valeurs envoyées en OSC, rien sur le port série
+  t.clear(); stub::analogLevels[34] = 100; stub::now += 100; r.update();
+  CHECK(!t.sent.empty());
+  CHECK(t.debugged.empty());
+
+  // un seul composant en debug
+  r.dispatch(sak::Message("/potentiometer/0/debug").addInt(1));
+  CHECK_EQ(t.last(), "/potentiometer/0/debug/status 1");
+  t.clear(); stub::analogLevels[34] = 200; stub::analogLevels[35] = 300; stub::now += 100; r.update();
+  CHECK(t.debugged.size() == 1);
+  CHECK_EQ(t.debugged[0].address, "/potentiometer/0");
+
+  // les réponses /status ne passent pas par debug (main.cpp les affiche déjà)
+  t.clear(); r.dispatch(sak::Message("/potentiometer/0/delay").addInt(20));
+  CHECK(t.debugged.empty());
+
+  // /setup/debug 1 : tout le monde, y compris les composants créés ensuite
+  r.dispatch(sak::Message("/setup/debug").addInt(1));
+  CHECK_EQ(t.last(), "/setup/debug/status 1");
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(36));
+  CHECK(r.at(1)->debugging() && r.at(2)->debugging());
+  t.clear(); stub::analogLevels[34] = 1; stub::analogLevels[35] = 2; stub::analogLevels[36] = 3; stub::now += 100; r.update();
+  CHECK(t.debugged.size() == 3);
+
+  // /setup/debug 0 : plus personne, même celui réglé à la main
+  r.dispatch(sak::Message("/setup/debug").addInt(0));
+  t.clear(); stub::analogLevels[34] = 4; stub::analogLevels[35] = 5; stub::analogLevels[36] = 6; stub::now += 100; r.update();
+  CHECK(t.sent.size() == 3);
+  CHECK(t.debugged.empty());
+
+  // valeur refusée
+  r.dispatch(sak::Message("/setup/debug").addInt(2));
+  CHECK(t.last().startsWith("/error"));
+
+  // /burn ne sauvegarde pas le debug
+  r.dispatch(sak::Message("/potentiometer/0/debug").addInt(1));
+  CHECK(strstr(r.serialize().c_str(), "debug") == nullptr);
 }
 
 static void test_addresses_logged_on_creation() {
@@ -1274,9 +1322,10 @@ static void test_addresses_logged_on_creation() {
   r.onAddresses([&logged](const String& line) { logged.push_back(line); });
 
   r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
-  CHECK(logged.size() == 3);
+  CHECK(logged.size() == 4);
   CHECK_EQ(logged[0], "/potentiometer/0/delay \"[i]\"");
   CHECK_EQ(logged[2], "/potentiometer/0/strob \"[i]\"");
+  CHECK_EQ(logged[3], "/potentiometer/0/debug \"[i]\"");     // ajouté à tous
 
   logged.clear();
   stub::i2cPresent[0x27] = true;
@@ -1290,8 +1339,9 @@ static void test_addresses_logged_on_creation() {
 
   logged.clear();                                       // restauration de /burn : affiché aussi
   CHECK(r.restore("/setup/output i:2"));
-  CHECK(logged.size() == 1);
-  CHECK_EQ(logged[0], "/output/0/run \"i\"");
+  CHECK(logged.size() == 2);
+  CHECK_EQ(logged[0], "/output/0/debug \"[i]\"");
+  CHECK_EQ(logged[1], "/output/0/run \"i\"");
 
   logged.clear();                                       // échec : rien d'affiché
   r.dispatch(sak::Message("/setup/potentiometer"));
@@ -1369,6 +1419,7 @@ int main() {
   test_strip();
   test_system_commands();
   test_help_and_describe_commands();
+  test_debug();
   test_addresses_logged_on_creation();
   test_describe();
   printf("%d checks, %d failures\n", checks, failures);

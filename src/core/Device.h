@@ -14,6 +14,9 @@
         -> avec persist = true, les appels réussis sont rejoués par /burn
            (ex. /polyButton/N/add PIN : les broches survivent au redémarrage)
     - ses erreurs      : error("...") -> /error "<adresse du composant> : ..."
+    - rien pour le debug : chaque composant a d'office le paramètre
+        /<type>/<n>/debug 1|0, qui affiche sur le port série tout ce qu'il
+        envoie avec send(). Il n'est pas sauvegardé par /burn.
     - un échec de création : fail("...") dans le constructeur
         (ex. broche incompatible). Le Router détruit alors le composant,
         renvoie /error, et ne consomme ni numéro ni ressource.
@@ -33,6 +36,9 @@ namespace sak {
     public :
       virtual ~Transport() {}
       virtual void send(const Message& message) = 0;
+      // Appelé en plus de send() pour les valeurs d'un composant en mode debug
+      // (main.cpp l'affiche sur le port série).
+      virtual void debug(const Message& message) {}
   };
 
   class Device {
@@ -41,6 +47,7 @@ namespace sak {
         String name;
         std::function<int32_t()>     get;
         std::function<void(int32_t)> set;
+        bool burn = true;     // false : pas sauvegardé par /burn (ex. debug)
       };
 
       struct Command {
@@ -71,6 +78,10 @@ namespace sak {
         _index     = index;
         _transport = transport;
         _setup     = setup;
+        // Ajouté ici plutôt que dans un constructeur : il arrive en dernier,
+        // après les paramètres du composant, dans les listes d'adresses.
+        addParam("debug", _debug);
+        _params.back().burn = false;
       }
       const char*    typeName() const { return _typeName; }
       uint8_t        index() const    { return _index; }
@@ -135,6 +146,9 @@ namespace sak {
       const std::vector<Command>& commands() const { return _commands; }
       const std::vector<Call>&    history() const  { return _history; }
 
+      bool debugging() const    { return _debug; }
+      void setDebug(bool on)    { _debug = on; }
+
       bool          failed() const  { return _failed; }
       const String& failure() const { return _failure; }
 
@@ -162,12 +176,17 @@ namespace sak {
         _commands.push_back(c);
       }
 
+      // Les valeurs du composant (ex. /potentiometer/0 512).
+      // En mode debug, elles sont aussi affichées sur le port série.
       void send(const Message& message) {
-        if (_transport) _transport->send(message);
+        if (!_transport) return;
+        _transport->send(message);
+        if (_debug) _transport->debug(message);
       }
       // /<type>/<n>/<name>/status value
+      // (pas de debug : main.cpp affiche déjà toutes les réponses /status)
       void reply(const String& name, int32_t value) {
-        send(Message(path() + "/" + name + "/status").addInt(value));
+        if (_transport) _transport->send(Message(path() + "/" + name + "/status").addInt(value));
       }
 
       // À appeler dans le constructeur quand le composant ne peut pas
@@ -182,7 +201,7 @@ namespace sak {
       // Appelé dans une commande persistante, empêche aussi qu'elle soit sauvegardée.
       void error(const String& what) {
         _errorRaised = true;
-        send(Message("/error").addString(path() + " : " + what));
+        if (_transport) _transport->send(Message("/error").addString(path() + " : " + what));
       }
 
     private :
@@ -195,6 +214,7 @@ namespace sak {
       std::vector<Call>    _history;
       bool                 _errorRaised = false;
       bool                 _failed = false;
+      bool                 _debug = false;
       String               _failure;
   };
 }

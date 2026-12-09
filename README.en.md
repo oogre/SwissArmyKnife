@@ -78,6 +78,7 @@ To go back to the default settings: connect pin 4 to GND while powering up, or s
 | -> | `/setup/conType` | Integer | 0: access point, 1: existing WiFi, 2: USB serial |
 | <- | `/setup/<setting>/status` | the accepted value | confirmation (for the password: `1`, it is never sent back) |
 | -> | `/setup/wait` | Integer | pause of 0 to 1000 ms on every loop (immediate) |
+| -> | `/setup/debug` | Integer | 1: print on the serial monitor the values sent by **every** component, including those created later; 0: print none of them (immediate, not saved) |
 | -> | `/restart` | | restarts the board (applies the network settings) |
 | -> | `/reset` | | erases **all** settings (network and saved components) and restarts |
 
@@ -108,7 +109,8 @@ Each component gets a number per type, starting at 0: the first potentiometer is
 - `/<type>/<n>/<command>`: command or setting of component #n.
 - `/<type>/last/<command>`: same, on the **last** component created of that type. Handy right after a `/setup`.
 - Every accepted command is confirmed with `/<type>/<n>/<command>/status` (usually with the value applied).
-- A **parameter** (`delay`, `active`, `strob`, `brightness`, `speed`, `timeout`) sent **without an argument** returns its current value: `/potentiometer/0/delay` replies `/potentiometer/0/delay/status 20`. Parameters are saved by `/burn`.
+- A **parameter** (`delay`, `active`, `strob`, `brightness`, `speed`, `timeout`) sent **without an argument** returns its current value: `/potentiometer/0/delay` replies `/potentiometer/0/delay/status 20`. Parameters are saved by `/burn`, except `debug`.
+- `/<type>/<n>/debug 1|0` (every component): prints, or stops printing, the values this component sends on the serial monitor. By default the monitor only shows `/status` replies and errors. `/setup/debug` sets every component at once; `/<type>/<n>/debug` then sets them one by one.
 
 ### Common sensor parameters
 

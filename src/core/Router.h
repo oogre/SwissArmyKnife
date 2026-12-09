@@ -9,6 +9,7 @@
     /setup/<type> [args]        crée un composant   -> /<type>/<n>/status n
     /<type>/<n>/<param|cmd>     règle / commande un composant
     /<type>/last/<param|cmd>    idem, sur le dernier composant créé de ce type
+    /setup/debug 1|0            debug de tous les composants (voir setDebug)
     /describe                   liste tout ce que la carte comprend
                                 -> /describe/command <adresse> <signature> <aide>
                                 -> /describe/type <nom> <signature> <max> <ressource ou "">
@@ -80,6 +81,15 @@ namespace sak {
       }
 
       void send(const Message& message) { transport.send(message); }
+
+      // /setup/debug : met tous les composants en debug (ou l'enlève),
+      // y compris ceux créés ensuite. /<type>/<n>/debug règle ensuite un
+      // composant à la fois.
+      void setDebug(bool on) {
+        _debugAll = on;
+        for (size_t n = 0; n < devices.size(); n++) devices[n]->setDebug(on);
+      }
+      bool debugging() const { return _debugAll; }
 
       // Appelé avec chaque adresse que le composant écoute, quand un composant
       // est créé (/setup ou restauration de /burn). main.cpp l'affiche sur le
@@ -176,6 +186,7 @@ namespace sak {
           }
           const std::vector<Device::Param>& params = d->params();
           for (size_t p = 0; p < params.size(); p++) {
+            if (!params[p].burn) continue;
             line += " " + params[p].name + "=" + String((long)params[p].get());
           }
           const std::vector<Device::Call>& history = d->history();
@@ -257,6 +268,7 @@ namespace sak {
       std::vector<Command> _commands;
       std::vector<String>  _conflicts;
       std::function<void(const String&)> _log;
+      bool _debugAll = false;
 
       Device* setup(DeviceType* type, const Message& message, bool sendStatus) {
         if (!message.matches(type->signature)) {
@@ -285,6 +297,7 @@ namespace sak {
         }
         if (res) res->used++;
         device->attach(type->name, type->count++, &transport, message);
+        device->setDebug(_debugAll);
         devices.push_back(std::unique_ptr<Device>(device));
         device->begin();
         if (_log) {

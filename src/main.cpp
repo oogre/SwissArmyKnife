@@ -47,10 +47,15 @@ struct EasyOscTransport : sak::Transport {
       }
     }
     out.send(&com);
-    // On n'affiche pas les valeurs des capteurs (trop fréquentes), seulement le reste.
+    // Les valeurs des capteurs ne sont affichées qu'en mode debug (voir debug()),
+    // les réponses et les erreurs toujours.
     if (m.address.endsWith("/status") || m.address.startsWith("/error") || m.address.startsWith("/describe")) {
       OUT m.toString() + "\n";
     }
+  }
+  // Valeurs d'un composant en debug : /setup/debug 1 ou /<type>/<n>/debug 1
+  void debug(const sak::Message& m) override {
+    OUT m.toString() + "\n";
   }
 };
 

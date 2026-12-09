@@ -221,6 +221,10 @@ C'est tout. Au démarrage, `/setup/light` existe, `/describe` le liste, et `/bur
 | `/light/last/active 0` | idem sur le dernier `light` créé |
 | `/light/7/delay 50` | `/error "... no light #7 ..."` |
 | `/describe` | `/describe/type light i 4` (un message par type) |
+| `/light/0/debug 1` | `/light/0/debug/status 1`, puis chaque valeur envoyée avec `send()` s'affiche aussi sur le port série |
+| `/setup/debug 1` | idem pour tous les composants |
+
+Le paramètre `debug` existe d'office sur chaque composant et n'est pas sauvegardé par `/burn`. Les réponses de `reply()` et les erreurs s'affichent toujours sur le port série. Il n'y a donc jamais besoin d'écrire `Serial.print` dans un composant.
 
 ## Ajouter une commande système
 

@@ -128,6 +128,13 @@ namespace sak {
       ok("/setup/wait", m);
     });
 
+    r->on("/setup/debug", "i", "1 : print every component's values on serial, 0 : stop, immediate", [r, ok](const Message& m) {
+      int32_t v = m.getInt(0);
+      if (v != 0 && v != 1) { r->error("/setup/debug : 0 or 1, got " + String((int)v)); return; }
+      r->setDebug(v == 1);
+      ok("/setup/debug", m);
+    });
+
     r->on("/burn", "", "save the components, recreated at startup", [r, s](const Message&) {
       s->putString("burn", r->serialize());
       r->send(Message("/burn/status").addInt((int32_t)r->size()));

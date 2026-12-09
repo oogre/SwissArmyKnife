@@ -78,6 +78,7 @@ Pour revenir aux réglages par défaut : relier la broche 4 au GND pendant l'all
 | -> | `/setup/conType` | Entier | 0 : point d'accès, 1 : WiFi existant, 2 : USB série |
 | <- | `/setup/<réglage>/status` | la valeur acceptée | confirmation (pour le mot de passe : `1`, il n'est jamais renvoyé) |
 | -> | `/setup/wait` | Entier | pause de 0 à 1000 ms à chaque tour de boucle (immédiat) |
+| -> | `/setup/debug` | Entier | 1 : affiche sur le moniteur série les valeurs envoyées par **tous** les composants, y compris ceux créés ensuite ; 0 : n'en affiche plus aucune (immédiat, non sauvegardé) |
 | -> | `/restart` | | redémarre la carte (applique les réglages réseau) |
 | -> | `/reset` | | efface **tous** les réglages (réseau et composants sauvegardés) et redémarre |
 
@@ -108,7 +109,8 @@ Chaque composant créé reçoit un numéro par type, à partir de 0 : le premier
 - `/<type>/<n>/<commande>` : commande ou réglage du composant n°n.
 - `/<type>/last/<commande>` : idem, sur le **dernier** composant créé de ce type. Pratique juste après un `/setup`.
 - Chaque commande acceptée est confirmée par `/<type>/<n>/<commande>/status` (le plus souvent avec la valeur appliquée).
-- Un **paramètre** (`delay`, `active`, `strob`, `brightness`, `speed`, `timeout`) envoyé **sans argument** renvoie sa valeur actuelle : `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`. Les paramètres sont sauvegardés par `/burn`.
+- Un **paramètre** (`delay`, `active`, `strob`, `brightness`, `speed`, `timeout`) envoyé **sans argument** renvoie sa valeur actuelle : `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`. Les paramètres sont sauvegardés par `/burn`, sauf `debug`.
+- `/<type>/<n>/debug 1|0` (tous les composants) : affiche ou non sur le moniteur série les valeurs que ce composant envoie. Par défaut, le moniteur n'affiche que les réponses `/status` et les erreurs. `/setup/debug` règle tous les composants d'un coup ; `/<type>/<n>/debug` les règle ensuite un par un.
 
 ### Paramètres communs des capteurs
 
