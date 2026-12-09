@@ -1,321 +1,387 @@
 # SwissArmyKnife
-SwissArmyKnife est une Firmware ESP32, c'est une boite à outils pensée pour les étudiants en Arts Numériques de l'ESA stLuc Bruxelles. Il leur permet de développer des projets interactif sans devoir écrire de code C/C++ pour interconnecter des capteurs à leurs ordinateurs et Godot ou Chataigne.
 
-## Install
-This code depends on multiple libraries :  
-> * Adafruit BusIO
-> * Adafruit GFX Library
-> * Adafruit SSD1306
-> * Adafruit Unified Sensor
-> * DHT sensor library
-> * EasyOsc
-> * ESP32 ESP32S2 AnalogWrite
-> * EspSoftwareSerial
+🇫🇷 Français · [🇬🇧 English](README.en.md)
 
-### With Arduino IDE
-Install all in once! Clone this repository. Then unzip file *SwissArmyKnife.zip* copy everything inside the folder : *drop_content_to_arduino_Libraries* and paste them to *~/Documents/Arduino/libraries*</br>
-Open *File/Exemples/SwissArmyKnife/exemple/SwissArmyKnife* then upload on your ESP32 board.
+SwissArmyKnife est un firmware pour ESP32 : une boîte à outils pensée pour les étudiant·es en arts numériques de l'ESA Saint-Luc Bruxelles. Il permet de relier des capteurs et des actionneurs à un ordinateur (Godot, Chataigne…) **sans écrire de code C/C++** : tout se pilote en messages OSC.
 
-### With Plateformio
-Clone this repository. Then import the main folder with the Plateformio tools. Enjoy ;)
+Le principe : on envoie à la carte `/setup/<composant>` avec les broches utilisées, elle répond avec le numéro du composant créé, puis elle envoie ses valeurs (capteurs) ou obéit aux commandes (actionneurs).
 
+```
+-> /setup/potentiometer 34           crée un potentiomètre sur la broche 34
+<- /potentiometer/0/status 0         la carte confirme : c'est le potentiomètre n°0
+<- /potentiometer/0 2048             puis envoie sa valeur à chaque changement
+```
 
-## Default WiFi Configuration
+## Sommaire
 
-|             |                   |
-|-------------|-------------------|
-| conType     | ACCESS_POINT(0)   |
-| SSID        | SwissArmyKnife    | 
-| pwd         |                   |
-| local IP    | 192.168.4.1       |
-| OSC in Port | 8888              |
-| OSC out IP  | 192.168.4.255     |
-| OSC out PORT| 9999              |
+- [Installation](#installation)
+- [Réseau](#réseau)
+- [Fonctionnement général](#fonctionnement-général)
+- [Composants](#composants)
+- [Développer](#développer)
 
+## Installation
 
-## WiFi Configuration
+Le firmware s'installe avec **PlatformIO** (extension VS Code ou ligne de commande). Les bibliothèques nécessaires sont listées dans `platformio.ini` et installées automatiquement à la première compilation.
 
-Les configurations réseau sont stockées dans l'EEPROM de l'ESP, elles persistent donc après redémarrage. Pour revenir à la configuration par défaut, connecte la PIN4 au GND durant l'allumage.
+1. Cloner ce dépôt.
+2. Ouvrir le dossier avec PlatformIO.
+3. Brancher l'ESP32 et lancer **Upload** (ou `pio run -e esp32dev -t upload`).
 
+Pour vérifier le noyau sans carte : `./test/native/run.sh`.
 
-| i/o 	| OSC Address 	    | DATA   	                        | Description                         	|
-|-----	|-------------	    |--------	                        |-------------------------------------	|
-| ->  	| *           	    | *      	                        | every OSC command strob LED-BUILTIN 	|
-| ->  	| /setup/SSID 	    | String                            | set WiFi name (default:name of a blade)|
-| ->  	| /setup/PWD  	    | String 	                        | set WiFi password  (default:)  	    |
-| ->  	| /setup/hostname  	| String 	                        | set Hostname (default:swissArmyKnife) |
-| ->    | /setup/inPort     | Integer                           | set input port (default:8888)         |
-| ->    | /setup/outPort    | Integer                           | set output port (default:9999)        |
-| ->    | /setup/outIP      | Integer Integer Integer Integer   | set output IP (default:192.168.4.255) |
-| ->    | /setup/localIP    | Integer Integer Integer Integer   | set local IP (default:192.168.4.1)    |
-| ->    | /setup/gateway    | Integer Integer Integer Integer   | set gateway IP (default:192.168.4.1)  |
-| ->    | /setup/subnet     | Integer Integer Integer Integer   | set subnet IP (default:255.255.255.0) |
-| ->    | /setup/conType    | Integer                           | (0) : Access Point (1) : Regular WiFi (default:0) |
-| ->    | /setup/wait       | Integer                           | use to slow down the loop with a delay|
-| ->    | /setup/default    |                                   | reset configuration to default        |
-| ->    | /restart          |                                   | restart ESP to valid WiFi conf        |
+### Flasher une série de cartes avec un nom unique
 
+`scripts/upload.mjs` (nécessite [zx](https://github.com/google/zx) : `npm i -g zx`) flashe la carte branchée avec le premier nom de `scripts/device_names.txt`. Ce nom devient le nom du point d'accès WiFi, et sa version simplifiée le nom réseau (« Téngkōng » → `tengkong.local`).
 
+```sh
+./scripts/upload.mjs                    # depuis n'importe quel dossier
+./scripts/upload.mjs --port /dev/cu.usbserial-0001
+./scripts/upload.mjs --erase            # efface aussi les réglages gardés en mémoire
+./scripts/upload.mjs --name Brinnig     # reflashe une carte sous ce nom, sans toucher à la liste
+```
 
-## Hardware Configuration
+Le nom n'est retiré de la liste que si l'upload réussit. Il est alors noté dans `scripts/flashed.csv`, avec l'adresse MAC de la carte. Avec `--name`, ni la liste ni `flashed.csv` ne sont modifiés : c'est l'option à utiliser pendant le développement. Sans le script, la carte s'appelle `SwissArmyKnife` (`knife.local`).
 
-Tell the ESP32 what's connected to it's GPIO pin
+## Réseau
 
-### Button
+### Réglages par défaut
 
-Button are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 16</br>
-(VALUE) will depend on Button postion 0 or 1
+| Réglage | Valeur |
+|---|---|
+| Type de connexion | point d'accès (0) |
+| Nom du WiFi (SSID) | le nom donné par `upload.mjs`, sinon `SwissArmyKnife` |
+| Mot de passe | aucun |
+| Nom réseau (hostname) | le nom simplifié donné par `upload.mjs`, sinon `knife` |
+| IP de la carte | 192.168.4.1 |
+| Port OSC d'entrée | 8888 |
+| IP de sortie OSC | 192.168.4.255 (tout le réseau) |
+| Port OSC de sortie | 9999 |
 
-##### INPUT MODE
- 
-| i/o 	| OSC Address 	    | DATA   	                 | Description                         	          |
-|-----	|-------------	    |--------	                 |-------------------------------------	          |
-| ->  	| /setup/input 	    | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a button           |
-| <-  	| /input/(ID)/status 	| (ID) Integer               | ESP confirms by reply the (ID) of this button  |
-| <-  	| /input/(ID) 	    | (VALUE) Integer            | At every loop ESP send Button state (VALUE)    |
-| ->  	| /input/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /input/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+### Modifier les réglages
 
+Les réglages sont gardés dans la mémoire de la carte : ils persistent après un redémarrage et s'appliquent **au prochain démarrage** (`/restart`). Chaque valeur est vérifiée : une valeur acceptée est confirmée par `<adresse>/status`, une valeur refusée renvoie `/error`.
 
-##### INPUT_PULLUP MODE
- 
-| i/o 	| OSC Address 	     | DATA   	                  | Description                         	       |
-|-----	|-------------	     |--------	                  |-------------------------------------	       |
-| ->  	| /setup/input_pullup| (PIN_NUM) Integer          | set (PIN_NUM) to be read as a button           |
-| <-  	| /input_pullup/(ID)/status 	 | (ID) Integer               | ESP confirms by reply the (ID) of this button  |
-| <-  	| /input_pullup/(ID) 	     | (VALUE) Integer            | At every loop ESP send Button state (VALUE)    |
-| ->  	| /input_pullup/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /input_pullup/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
-| ->  	| /input_pullup/(ID)/strob 	| (STROB) Integer         |  0 : on change data 1 : Continous data           |
-| <-  	| /input_pullup/(ID)/strob/status 	| (STROB) Integer      | confirm the (STROB) status           |
+Pour revenir aux réglages par défaut : relier la broche 4 au GND pendant l'allumage, ou envoyer `/reset`.
 
-/input_pullup/"+ String(device->getN())+"/strob" 
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/SSID` | Texte | nom du WiFi, 1 à 32 octets |
+| -> | `/setup/PWD` | Texte | mot de passe : vide (WiFi ouvert) ou 8 à 63 caractères |
+| -> | `/setup/hostname` | Texte | nom réseau : lettres, chiffres et `-` |
+| -> | `/setup/inPort` | Entier | port d'entrée, 1 à 65535 |
+| -> | `/setup/outPort` | Entier | port de sortie, 1 à 65535 |
+| -> | `/setup/outIP` | Entier ×4 | IP de sortie (ex. `192 168 4 255`) |
+| -> | `/setup/localIP` | Entier ×4 | IP de la carte |
+| -> | `/setup/gateway` | Entier ×4 | IP de la passerelle |
+| -> | `/setup/subnet` | Entier ×4 | masque de sous-réseau (défaut `255 255 0 0`) |
+| -> | `/setup/conType` | Entier | 0 : point d'accès, 1 : WiFi existant, 2 : USB série |
+| <- | `/setup/<réglage>/status` | la valeur acceptée | confirmation (pour le mot de passe : `1`, il n'est jamais renvoyé) |
+| -> | `/setup/wait` | Entier | pause de 0 à 1000 ms à chaque tour de boucle (immédiat) |
+| -> | `/restart` | | redémarre la carte (applique les réglages réseau) |
+| -> | `/reset` | | efface **tous** les réglages (réseau et composants sauvegardés) et redémarre |
 
+## Fonctionnement général
 
+### Messages communs
 
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `*` | | chaque message reçu fait clignoter la LED de la carte |
+| -> | `/describe` | | demande la liste de tout ce que la carte comprend |
+| <- | `/describe/command` | adresse, arguments, aide | une commande système (réglages, `/burn`…) |
+| <- | `/describe/type` | nom, arguments, maximum, ressource | un type de composant (ressource vide s'il n'en partage aucune) |
+| <- | `/describe/resource` | nom, utilisé, capacité | une ressource matérielle partagée (ex. `"PWM channel" 3 8`) |
+| <- | `/error` | Texte | erreur lisible : mauvais arguments, adresse inconnue, trop de composants, module absent… |
+| -> | `/burn` | | sauvegarde les composants créés : ils seront recréés au démarrage |
+| <- | `/burn/status` | Entier | nombre de composants sauvegardés |
+| -> | `/clear` | | efface la sauvegarde des composants et redémarre |
 
-### POLYBUTTON
+`/burn` ne sauvegarde que les composants et leurs paramètres : les réglages réseau ont leur propre mémoire.
 
-Button are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 16</br>
-(VALUE) will depend on Button postion 0 or 1
- 
-| i/o 	| OSC Address 	     | DATA   	                  | Description                         	       |
-|-----	|-------------	     |--------	                  |-------------------------------------	       |
-| ->  	| /setup/polyButton  |                            | NOTHING |
-| <-  	| /polyButton/(ID) 	 | (DATA) String              | DATA are structured by a string of 0 and 1. 0 mean connected 1 is non-connected  |
-| <-  	| /polyButton/(ID)/status 	 | (ID) Integer               | ESP confirms by reply the (ID) of this polyButton  |
-| <-  	| /polyButton/(ID)/add 	     | (PIN) Integer            | add pin as terminal for a button    |
-| ->  	| /polyButton/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /polyButton/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+Au démarrage, le moniteur série (115200 bauds) affiche la liste complète des adresses comprises (la même information que `/describe`), puis, à chaque création d'un composant, les adresses qu'il écoute.
 
+### Adresses d'un composant
 
-### Potentiometer
+Chaque composant créé reçoit un numéro par type, à partir de 0 : le premier potentiomètre est `/potentiometer/0`, le suivant `/potentiometer/1`.
 
-Potentiometer are available on (PIN_NUM) : 32, 33, 34, 35</br>
-(ID) will be sequentially attributed from 0 to 3</br>
-(VALUE) will depend on potentiometer postion from 0 to 4095
+- `/<type>/<n>/<commande>` : commande ou réglage du composant n°n.
+- `/<type>/last/<commande>` : idem, sur le **dernier** composant créé de ce type. Pratique juste après un `/setup`.
+- Chaque commande acceptée est confirmée par `/<type>/<n>/<commande>/status` (le plus souvent avec la valeur appliquée).
+- Un **paramètre** (`delay`, `active`, `strob`, `brightness`, `speed`, `timeout`) envoyé **sans argument** renvoie sa valeur actuelle : `/potentiometer/0/delay` répond `/potentiometer/0/delay/status 20`. Les paramètres sont sauvegardés par `/burn`.
 
-| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
-|-----	|-------------	      |--------	                   |-------------------------------------	             |
-| ->  	| /setup/potentiometer| (PIN_NUM) Integer          | set (PIN_NUM) to be read as a potentiometer         |
-| <-  	| /potentiometer/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this potentiometer|
-| <-  	| /potentiometer/(ID) 	      | (VALUE) Integer            | At every loop ESP send potentiometer state (VALUE)  |
-| ->  	| /potentiometer/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /potentiometer/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+### Paramètres communs des capteurs
 
-### HeartBeat
+Tous les capteurs (input, input_pullup, polyButton, potentiometer, encoder, touch, dist, tempHumidity, heartBeat, mpu9250, accel) ont ces trois paramètres :
 
-HeartBeat MAX30102 are available on (PIN_NUM) : 21 SDA 22 SCL </br>
-(ID) will be sequentially attributed from 0 to 2</br>
-(VALUE) will depend on HeartBeat between 45 and 180
-noFinger will say -1
-no Average will say 0
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/<type>/<n>/delay` | Entier | temps minimum entre deux envois, en ms (défaut : voir chaque capteur) |
+| -> | `/<type>/<n>/active` | Entier | 0 : le capteur est arrêté, 1 : il fonctionne |
+| -> | `/<type>/<n>/strob` | Entier | 0 : envoi seulement quand la valeur change (défaut), 1 : envoi continu |
 
-| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
-|-----	|-------------	      |--------	                   |-------------------------------------	             |
-| ->  	| /setup/heartBeat|           | NOTHING         |
-| <-  	| /heartBeat/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this MAX30102|
-| <-  	| /heartBeat/(ID) 	      | (VALUE) Integer            | At every loop ESP send MAX30102 state (VALUE)  |
+Dans les tableaux ci-dessous, « (ID) » est le numéro du composant.
 
+## Composants
 
-### Rotary Encoder
+Broches utilisables en sortie : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33. Les broches 34 à 39 ne fonctionnent qu'en entrée. Les broches 21 et 22 sont celles du bus I2C.
 
-Rotary Encoder are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 4</br>
-(VALUE) will depend on encoder postion from int32_t::MIN to int32_t::MAX
+### Boutons : input et input_pullup
 
-| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
-|-----	|-------------	      |--------	                   |-------------------------------------	             |
-| ->  	| /setup/encoder| (DT_PIN_NUM) Integer, (CLK_PIN_NUM) Integer          | set (PIN_NUM) to be read as a Rotary Encoder         |
-| <-  	| /encoder/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this encoder |
-| <-  	| /encoder/(ID) 	      | (VALUE) Integer            | Send encoder state (VALUE) when rotary has been changed  |
-| ->  	| /encoder/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /encoder/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+`input` lit une broche telle quelle. `input_pullup` active la résistance interne de la carte : on branche simplement le bouton entre la broche et le GND, et la valeur vaut 1 quand le bouton est appuyé. (ID) de 0 à 16. `delay` par défaut : 100 ms.
 
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/input` | broche | bouton lu tel quel |
+| -> | `/setup/input_pullup` | broche | bouton entre la broche et le GND |
+| <- | `/input/(ID)/status` | Entier | confirme le numéro du bouton (idem pour `input_pullup`) |
+| <- | `/input/(ID)` | Entier | 0 ou 1, à chaque changement |
 
-### Touch/Capasitive sensor
+### PolyButton
 
-Touch sensor are available on (PIN_NUM) : 4, 12, 13, 14, 15, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-(VALUE) will depend on Touch sensor from 0 to ...
+Plusieurs boutons lus comme une seule valeur : chaque broche ajoutée est lue tour à tour, les autres étant mises à la masse. (ID) de 0 à 1. `delay` par défaut : 100 ms.
 
-| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
-|-----	|-------------	      |--------	                   |-------------------------------------	             |
-| ->  	| /setup/touch        | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a touch sensor          |
-| <-  	| /touch/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this touch sensor |
-| <-  	| /touch/(ID) 	      | (VALUE) Integer            | At every loop ESP send touch sensor state (VALUE)   |
-| ->  	| /touch/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /touch/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/polyButton` | | crée le polyButton (sans broche) |
+| <- | `/polyButton/(ID)/status` | Entier | confirme le numéro |
+| -> | `/polyButton/(ID)/add` | broche | ajoute une broche (16 au plus), sauvegardé par `/burn` |
+| <- | `/polyButton/(ID)/add/status` | Entier | confirme la broche ajoutée |
+| <- | `/polyButton/(ID)` | Texte | un caractère par broche, dans l'ordre des `add` : 0 connecté, 1 non connecté |
+
+### Potentiomètre
+
+Entrée analogique, sur les broches 32, 33, 34, 35, 36 et 39. (ID) de 0 à 3. `delay` par défaut : 0.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/potentiometer` | broche | crée le potentiomètre |
+| <- | `/potentiometer/(ID)/status` | Entier | confirme le numéro |
+| <- | `/potentiometer/(ID)` | Entier | 0 à 4095, à chaque changement |
+
+### Encodeur rotatif
+
+Le comptage est fait par le matériel : aucun cran n'est perdu, même avec un `delay` élevé. (ID) de 0 à 7. `delay` par défaut : 0.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/encoder` | broche DT, broche CLK | crée l'encodeur |
+| <- | `/encoder/(ID)/status` | Entier | confirme le numéro |
+| <- | `/encoder/(ID)` | Entier | position en crans (peut être négative), à chaque changement |
+| -> | `/encoder/(ID)/reset` | | remet la position à 0 |
+
+### Touch (capteur capacitif)
+
+Broches 4, 12, 13, 14, 15, 27, 32 et 33. La valeur baisse quand on touche. (ID) de 0 à 7. `delay` par défaut : 100 ms (la valeur bouge en permanence : un `delay` trop court inonderait le réseau).
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/touch` | broche | crée le capteur |
+| <- | `/touch/(ID)/status` | Entier | confirme le numéro |
+| <- | `/touch/(ID)` | Entier | valeur du capteur, à chaque changement |
+
+### Distance (ultrasons)
+
+Capteur HC-SR04 ou compatible. La mesure ne bloque jamais la carte, une mesure toutes les 60 ms au plus. (ID) de 0 à 7. `delay` par défaut : 100 ms.
+
+> ⚠ Le HC-SR04 est en 5 V : sa broche ECHO renvoie 5 V. Mettre un pont diviseur (ex. 1 kΩ / 2 kΩ) sur ECHO, ou utiliser un module 3,3 V. Deux capteurs tournés vers la même zone peuvent capter l'écho l'un de l'autre.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/dist` | broche TRIG, broche ECHO | crée le capteur (ECHO peut être sur 34 à 39) |
+| <- | `/dist/(ID)/status` | Entier | confirme le numéro |
+| <- | `/dist/(ID)` | Flottant | distance en cm, -1 si rien n'est détecté (pas d'écho, hors de portée, capteur débranché) |
+
+### Température et humidité
+
+Capteurs DHT11 (par défaut), DHT12, DHT21/AM2301 et DHT22. (ID) de 0 à 3. `delay` par défaut : 2000 ms (le capteur ne mesure pas plus vite). Si le capteur ne répond pas (débranché, mauvais type), la carte envoie un seul `/error`, puis plus rien jusqu'à ce qu'il réponde de nouveau.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/tempHumidity` | broche [type] | type : 11 (défaut), 12, 21 ou 22 |
+| <- | `/tempHumidity/(ID)/status` | Entier | confirme le numéro |
+| <- | `/tempHumidity/(ID)` | Flottant, Flottant | température en °C, humidité en %, quand une valeur change |
 
 ### RFID
 
-RFID sensor are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-(VALUE) will depend on TAG enter and leave the reader
+Lecteur 125 kHz série (RDM6300, ID-12LA, ID-20LA…) : seule sa sortie TX est reliée à la carte. Le checksum est vérifié quand le lecteur l'envoie, une trame fausse est ignorée. RFID et Serial se partagent 8 ports série logiciels.
 
-| i/o 	| OSC Address 	     | DATA   	                  | Description                         	             |
-|-----	|-------------	     |--------	                  |-------------------------------------	             |
-| ->  	| /setup/rfid        | (PIN_NUM) Integer          | set (PIN_NUM) to be read as a rfid sensor (SofSerial)|
-| <-  	| /rfid/(ID)/status 	     | (ID) Integer               | ESP confirms by reply the (ID) of this rfid sensor   |
-| <-  	| /rfid/tag/(ID) 	 | (VALUE) String             | Send when RFID TAG enter the reader                  |
-| <-  	| /rfid/tag/(ID) 	 |                            | Send when RFID TAG leave the reader                  |
-| ->  	| /rfid/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /rfid/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/rfid` | broche | crée le lecteur |
+| <- | `/rfid/(ID)/status` | Entier | confirme le numéro |
+| <- | `/rfid/(ID)` | Texte | le tag (10 caractères), quand il arrive |
+| <- | `/rfid/(ID)` | `""` | quand le tag est retiré |
+| -> | `/rfid/(ID)/timeout` | Entier | ms sans lecture avant de considérer le tag retiré (défaut 500) |
+| -> | `/rfid/(ID)/active` | Entier | 0 : arrêté, 1 : lit |
 
-### Temperature Humidity
+### Serial
 
-Temperature Humidity sensor are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 3</br>
-(VALUE_A) will depend on Temperature in degree celcius</br>
-(VALUE_B) will depend on Humidity percent</br>
+Port série logiciel générique, pour tout module qui envoie du texte ligne par ligne (GPS, lecteur de codes-barres, autre carte…). Serial et RFID se partagent 8 ports série logiciels.
 
-| i/o 	| OSC Address 	      | DATA   	                            | Description                         	                       |
-|-----	|-------------	      |--------	                            |-------------------------------------	                       |
-| ->  	| /setup/tempHumidity | (PIN_NUM) Integer                   | set (PIN_NUM) to be read as a tempHumidity sensor            |
-| <-  	| /tempHumidity/(ID)/status| (ID) Integer                        | ESP confirms by reply the (ID) of this tempHumidity sensor   |
-| <-  	| /tempHumidity/(ID)  | (VALUE_A) Integer (VALUE_B) Integer | At every loop ESP send temperature and Humidity sensor values|
-| ->  	| /tempHumidity/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /tempHumidity/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/serial` | broche RX [vitesse [broche TX]] | vitesse par défaut 9600 ; sans TX : réception seulement |
+| <- | `/serial/(ID)/status` | Entier | confirme le numéro |
+| <- | `/serial/(ID)` | Texte | chaque ligne reçue (`\r` ignoré, ligne de plus de 128 caractères découpée) |
+| -> | `/serial/(ID)/print` | Texte | envoie le texte (TX nécessaire) |
+| -> | `/serial/(ID)/println` | Texte | envoie le texte suivi de `\r\n` (TX nécessaire) |
+| -> | `/serial/(ID)/active` | Entier | 0 : ignore ce qui arrive, 1 : lit |
 
-### Ultrasonic/Distance Sensor
+### Sortie numérique
 
-Ultrasonic sensor are available on (TRIG_PIN) & (ECHO_PIN) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-(VALUE) will depend on Ultrasonic sensor from 0 to ...
+LED, relais… (ID) de 0 à 15.
 
-| i/o 	| OSC Address 	  | DATA   	                              | Description                         	                |
-|-----	|-------------	  |--------	                              |-------------------------------------	                |
-| ->  	| /setup/dist     | (TRIG_PIN) Integer (ECHO_PIN) Integer | set (TRIG_PIN) & (ECHO_PIN) to be read as a dist sensor |
-| <-  	| /dist/(ID)/status 	  | (ID) Integer                          | ESP confirms by reply the (ID) of this dist sensor      |
-| <-  	| /dist/(ID) 	  | (VALUE) Integer                       | At every loop ESP send distance sensor state (VALUE)    |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/output` | broche | crée la sortie |
+| <- | `/output/(ID)/status` | Entier | confirme le numéro |
+| -> | `/output/(ID)/run` | Entier | 0 : éteint, toute autre valeur : allumé |
 
-### DigitalOut
+### PWM, servo et moteur DC
 
-DigitalOut are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 15</br>
-Control this OUTPUT by sending /output/run/(ID) (VALUE)
+> **Ces trois composants se partagent 8 canaux PWM** au total (l'ESP32 a 16 canaux regroupés par paires de même fréquence). Par exemple 5 PWM + 3 servos, ou 8 moteurs DC. Au-delà, la carte répond `/error "/setup/servo : no PWM channel left (8/8 used)"`. Les broches 34 à 39 ne peuvent pas faire de PWM.
 
-| i/o 	| OSC Address 	    | DATA   	        | Description                         	                |
-|-----	|-------------	    |--------	        |-------------------------------------	                |
-| ->  	| /setup/output     | (PIN_NUM) Integer | set (PIN_NUM) to be control as an OUTPUT              |
-| <-  	| /output/(ID)/status 	| (ID) Integer      | ESP confirms by reply the (ID) of this OUTPUT         |
-| ->  	| /output/(ID)/run 	| (VALUE) Integer   | set (VALUE) to 1 or 0 to turn on/off this OUTPUT      |
-| <-  	| /output/(ID)/run/status 	| (VALUE) Integer   | get (VALUE) to confirm      |
+**PWM** (LED variable, ventilateur…), 1000 Hz :
 
-### PWM
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/PWM` | broche | crée la sortie PWM |
+| <- | `/PWM/(ID)/status` | Entier | confirme le numéro |
+| -> | `/PWM/(ID)/run` | Entier | 0 à 255 |
 
-PWM are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this PWM by sending /PWM/run/(ID) (VALUE)
+**Servo**, 50 Hz :
 
-| i/o 	| OSC Address 	    | DATA   	        | Description                         	             |
-|-----	|-------------	    |--------	        |-------------------------------------	             |
-| ->  	| /setup/PWM        | (PIN_NUM) Integer | set (PIN_NUM) to be control as a PWM               |
-| <-  	| /PWM/(ID)/status 	    | (ID) Integer      | ESP confirms by reply the (ID) of this PWM         |
-| ->  	| /PWM/(ID)/run 	| (VALUE) Integer   | set (VALUE) from 0 to 255 to fadeInOut this PWM    |
-| <-  	| /PWM/(ID)/run/status	| (VALUE) Integer   | get (VALUE) to confirm      |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/servo` | broche | crée le servo |
+| <- | `/servo/(ID)/status` | Entier | confirme le numéro |
+| -> | `/servo/(ID)/pos` | Entier | position de 0 à 180 degrés |
 
-### Servo motor
+**Moteur DC**, avec un pont en H. Deux montages possibles, le nombre de broches choisit le mode :
+- **3 broches** (L298N, L9110 avec broche ENABLE…) : A et B donnent le sens, la broche vitesse reçoit le PWM ;
+- **2 broches** (DRV8833, MX1508…) : le PWM va sur IN1 pour avancer, sur IN2 pour reculer.
 
-Servo are available on (PIN_NUM) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this Servo by sending /servo/pos/(ID) (VALUE)
+Dans les deux cas, le moteur n'utilise qu'un des 8 canaux PWM partagés. Il démarre à l'arrêt, vitesse 0 ; à l'arrêt, il est en roue libre.
 
-| i/o 	| OSC Address 	    | DATA   	        | Description                         	          |
-|-----	|-------------	    |--------	        |-------------------------------------	          |
-| ->  	| /setup/servo      | (PIN_NUM) Integer | set (PIN_NUM) to be control as a servo          |
-| <-  	| /servo(ID)/status     | (ID) Integer      | ESP confirms by reply the (ID) of this servo    |
-| ->  	| /servo/(ID)/pos 	| (VALUE) Integer   | set (VALUE) from 0 to 180 to move this servo    |
-| <-  	| /servo/(ID)/pos/status 	| (VALUE) Integer   | get (VALUE) to confirm      |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/DCmotor` | broche A, broche B, broche vitesse | moteur 3 broches |
+| -> | `/setup/DCmotor` | broche IN1, broche IN2 | moteur 2 broches |
+| <- | `/DCmotor/(ID)/status` | Entier | confirme le numéro |
+| -> | `/DCmotor/(ID)/speed` | Entier | vitesse de 0 à 100 |
+| -> | `/DCmotor/(ID)/dir` | Entier | -1 : arrière, 0 : arrêt, 1 : avant (seul le signe compte) |
 
-### DC motor
+### Moteur pas à pas
 
-DCmotor are available on (PIN_A), (PIN_B), (PIN_SPEED) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this DCmotor by sending /DCmotor/speed/(ID) (VALUE)
-Control this DCmotor by sending /DCmotor/dir/(ID) (VALUE)
+Deux montages : 2 broches pour un driver STEP/DIR (A4988, DRV8825, TMC…), ou 4 broches pour des bobines pilotées directement (28BYJ-48 + ULN2003…). Les deux partagent la même numérotation, (ID) de 0 à 7. Le moteur ne bloque pas la carte pendant qu'il tourne.
 
-| i/o 	| OSC Address 	      | DATA   	                                            | Description                         	                      |
-|-----	|-------------	      |--------	                                            |-------------------------------------	                      |
-| ->  	| /setup/DCmotor      | (PIN_A) Integer (PIN_B) Integer (PIN_SPEED) Integer | set (PIN_A) (PIN_B) (PIN_SPEED) to be controled as a DCmotor|
-| <-  	| /DCmotor/(ID)/status     | (ID) Integer      | ESP confirms by reply the (ID) of this DCmotor                                                |
-| ->  	| /DCmotor/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 to set DCmotor speed                                                |
-| <-  	| /DCmotor/(ID)/speed/status | (VALUE) Integer   | get (VALUE) to confirm      |
-| ->  	| /DCmotor/(ID)/dir   | (VALUE) Integer   | set (VALUE) from (-1) : BACKWARD (0) : STOP (1) : FORWARD                                     |
-| <-  	| /DCmotor/(ID)/dir/status | (VALUE) Integer   | get (VALUE) to confirm      |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/stepper` | broche DIR, broche STEP | moteur 2 broches |
+| -> | `/setup/stepper` | broche A, B, C, D | moteur 4 broches |
+| <- | `/stepper/(ID)/status` | Entier | confirme le numéro |
+| -> | `/stepper/(ID)/speed` | Entier | 0 à 100 (défaut 50) : de 50 à environ 333 pas par seconde |
+| -> | `/stepper/(ID)/dist` | Entier | nombre de pas : positif en avant, négatif en arrière, 0 arrête. Remplace le déplacement en cours |
+| <- | `/stepper/(ID)/dist/status` | Entier | confirme le déplacement, puis `0` quand il est terminé |
 
-### Stepper
+### Ruban de LED (WS2812B / NeoPixel)
 
-##### 2 PINS
+Ordre des couleurs GRB, 800 kHz. (ID) de 0 à 15. Le ruban n'est rafraîchi qu'une fois par tour de boucle, quel que soit le nombre de messages reçus. Pour une animation, `pixels` envoie tout le ruban en un seul message.
 
-Stepper are available on (PIN_DIR), (PIN_STEP) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this Stepper by sending /stepper/speed/(ID) (VALUE)
-Control this Stepper by sending /stepper/dist/(ID) (VALUE)
+> ⚠ Une LED blanche à fond consomme environ 60 mA : au-delà de quelques LED, alimenter le ruban à part (5 V) et relier les masses.
 
-| i/o 	| OSC Address 	      | DATA   	                        | Description                         	                    |
-|-----	|-------------	      |--------	                        |-------------------------------------	                    |
-| ->  	| /setup/stepper/2pin | (PIN_DIR) Integer (PIN_STEP) Integer | set (PIN_DIR) (PIN_STEP) to be controled as a Stepper|
-| <-  	| /stepper/(ID)/status     | (ID) Integer                         | ESP confirms by reply the (ID) of this Stepper       |
-| ->  	| /stepper/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 to set stepper speed                          |
-| <-  	| /stepper/(ID)/speed/status | (VALUE) Integer   | get (VALUE) to confirm      |
-| ->  	| /stepper/(ID)/dist/(ID)  | (VALUE) Integer   | set (VALUE) negative values : BACKWARD positive values : FORWARD        |
-| <-  	| /stepper/(ID)/dist/status | (VALUE) Integer   | get (VALUE) to confirm      |
-##### 4 PINS
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/strip` | broche, nombre de LED | 1 à 1024 LED |
+| <- | `/strip/(ID)/status` | Entier | confirme le numéro |
+| -> | `/strip/(ID)/run` | LED, R, V, B [luminosité] | une LED (0 à 255 par couleur), la luminosité ne concerne que cette LED |
+| -> | `/strip/(ID)/fill` | R, V, B [luminosité] | toutes les LED |
+| -> | `/strip/(ID)/clear` | | tout éteindre |
+| -> | `/strip/(ID)/pixels` | Blob | tout le ruban : 3 octets (R, V, B) par LED, à partir de la LED 0 |
+| <- | `/strip/(ID)/pixels/status` | Entier | nombre de LED reçues |
+| -> | `/strip/(ID)/brightness` | Entier | luminosité globale de 0 à 255 (défaut 255), sauvegardée par `/burn` |
 
-Stepper are available on (PIN_A), (PIN_B), (PIN_C), (PIN_D) : 4, 5, 12, 13, 14, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33</br>
-(ID) will be sequentially attributed from 0 to 7</br>
-Control this Stepper by sending /stepper/speed/(ID) (VALUE)
-Control this Stepper by sending /stepper/dist/(ID) (VALUE)
+### Modules I2C : LCD, OLED, MPU9250, accéléromètre, pouls
 
-| i/o 	| OSC Address 	      | DATA   	                        | Description                         	                    |
-|-----	|-------------	      |--------	                        |-------------------------------------	                    |
-| ->  	| /setup/stepper/4pin | (PIN_A) Integer (PIN_B) Integer (PIN_C) Integer (PIN_D) Integer | set (PIN_A) (PIN_B) (PIN_C) (PIN_D) to be controled as a Stepper|
-| <-  	| /stepper/(ID)/status     | (ID) Integer                    | ESP confirms by reply the (ID) of this Stepper       |
-| ->  	| /stepper/(ID)/speed | (VALUE) Integer   | set (VALUE) from 0 to 100 to set stepper speed                          |
-| <-  	| /stepper/(ID)/speed/status | (VALUE) Integer   | get (VALUE) to confirm      |
-| ->  	| /stepper/(ID)/dist/(ID)  | (VALUE) Integer   | set (VALUE) negative values : BACKWARD positive values : FORWARD        |
-| <-  	| /stepper/(ID)/dist/status | (VALUE) Integer   | get (VALUE) to confirm      |
+Tous les modules I2C partagent le même bus : **SDA sur la broche 21, SCL sur la broche 22**. On peut les combiner librement tant que leurs adresses sont différentes. À la création, la carte vérifie qu'un module répond bien à l'adresse demandée et qu'elle n'est pas déjà utilisée. Sinon, elle répond par exemple `/error "/setup/LCD : no I2C device at 0x27 (check wiring : SDA 21, SCL 22)"`.
 
-### Oled
+| Module | Adresse par défaut | Autres adresses possibles |
+|---|---|---|
+| LCD | 0x27 (39) | 0x3F (63), 0x20 (32)… selon l'adaptateur |
+| OLED | 0x3C (60) | 0x3D (61) |
+| MPU9250 | 0x68 (104) | 0x69 (105), broche AD0 reliée au 3,3 V |
+| Accéléromètre MMA7660 | 0x4C (76) | aucune : un seul par bus |
+| Pouls MAX30102 | 0x57 (87) | aucune : un seul par bus |
 
+> ⚠ **5 V** : la plupart des modules LCD I2C sont alimentés en 5 V et tirent SDA/SCL vers 5 V, alors que l'ESP32 et les autres modules sont en 3,3 V. Retirer les résistances de pull-up du module LCD ou utiliser un convertisseur de niveau.
 
+#### LCD
 
-### MPU9250
+Écran texte HD44780 avec adaptateur I2C (PCF8574). (ID) de 0 à 3. Chaque commande répond `/LCD/(ID)/<commande>/status 1` si l'écran répond, `0` sinon.
 
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/LCD` | [adresse [colonnes [lignes]]] | par défaut : 0x27, 16 colonnes, 2 lignes |
+| <- | `/LCD/(ID)/status` | Entier | confirme le numéro |
+| -> | `/LCD/(ID)/clear` | [ligne] | efface tout l'écran, ou seulement la ligne indiquée |
+| -> | `/LCD/(ID)/home` | | curseur en haut à gauche |
+| -> | `/LCD/(ID)/setCursor` | colonne, ligne | déplace le curseur (hors de l'écran : `/error`) |
+| -> | `/LCD/(ID)/print` | Texte | écrit le texte à la position du curseur |
+| -> | `/LCD/(ID)/display` | 0 ou 1 | cache ou affiche le texte |
+| -> | `/LCD/(ID)/backlight` | 0 ou 1 | rétroéclairage |
+| -> | `/LCD/(ID)/cursor` | 0 ou 1 | curseur souligné |
+| -> | `/LCD/(ID)/blink` | 0 ou 1 | curseur clignotant |
+| -> | `/LCD/(ID)/textDir` | 0 ou 1 | 0 : de gauche à droite, 1 : de droite à gauche |
+| -> | `/LCD/(ID)/autoscroll` | 0 ou 1 | défilement automatique |
+| -> | `/LCD/(ID)/drawProgressBar` | pourcentage [ligne] | barre de progression de 0 à 100, ligne 0 par défaut |
+| -> | `/LCD/(ID)/isConnected` | | demande si l'écran répond |
 
-### Accelerometer (MMA7660)
+#### OLED
 
-Accelerometer MMA7660 are available on (I2C port) : SDA on 21 SCL on 22</br>
-(ID) will be sequentially attributed from 0 to 1</br>
-(VALUE) will depend on accelerometer postion from -1 to 1
+Écran SSD1306 de 128 × 64 pixels, monochrome. (ID) de 0 à 1. L'image est envoyée d'un bloc ; l'écran n'est redessiné que quand une nouvelle image arrive.
 
-| i/o 	| OSC Address 	      | DATA   	                   | Description                         	             |
-|-----	|-------------	      |--------	                   |-------------------------------------	             |
-| ->  	| /setup/accel        |                            | init accelerometer on the I2C interface             |
-| <-  	| /accel/(ID)/status 	  | (ID) Integer               | ESP confirms by reply the (ID) of this accelerometer|
-| <-  	| /accel/(ID) 	  | (VALUE (fVec3)) float, float, float| At every loop ESP send accelerometer state (VALUE)  |
-| ->  	| /accel/(ID)/delay 	| (DELAY) Integer          | set (DELAY) between 2 reading           |
-| <-  	| /accel/(ID)/delay/status 	| (DELAY) Integer          | confirm the (DELAY) between 2 reading           |
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/display` | [adresse] | par défaut : 0x3C |
+| <- | `/display/(ID)/status` | Entier | confirme le numéro |
+| -> | `/display/(ID)/run` | Blob | image de 1024 octets : 1 bit par pixel, ligne par ligne |
+| <- | `/display/(ID)/run/status` | Entier | nombre d'octets reçus |
+
+#### MPU9250
+
+Centrale inertielle : accéléromètre, gyroscope, température. Fonctionne aussi avec les MPU6050 et MPU6500. Le magnétomètre n'est pas lu. (ID) de 0 à 1. `delay` par défaut : 100 ms. Réactiver le capteur (`active 1`) le réinitialise.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/mpu9250` | [adresse] | par défaut : 0x68 |
+| <- | `/mpu9250/(ID)/status` | Entier | confirme le numéro |
+| <- | `/mpu9250/(ID)/temperature` | Flottant | °C |
+| <- | `/mpu9250/(ID)/gyroscope` | Flottant ×3 | X, Y, Z en °/s (±1000) |
+| <- | `/mpu9250/(ID)/accelerometer` | Flottant ×3 | X, Y, Z en m/s² (±2 g) |
+
+#### Accéléromètre MMA7660
+
+Un seul par bus. `delay` par défaut : 33 ms. Réactiver le capteur (`active 1`) le réinitialise.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/accel` | | crée l'accéléromètre |
+| <- | `/accel/(ID)/status` | Entier | confirme le numéro |
+| <- | `/accel/(ID)` | Flottant ×3 | X, Y, Z en g (-1,5 à 1,5), à chaque changement |
+
+#### Pouls (heartBeat)
+
+Capteur MAX30102 ou MAX30105, un seul par bus. `delay` par défaut : 100 ms.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/heartBeat` | | crée le capteur |
+| <- | `/heartBeat/(ID)/status` | Entier | confirme le numéro |
+| <- | `/heartBeat/(ID)` | Entier | -1 sans doigt, 0 pendant le calcul, puis le pouls moyen des 5 derniers battements (45 à 180). La moyenne repart de zéro quand on retire le doigt |
+
+## Développer
+
+- Ajouter un composant : [docs/AJOUTER_UN_COMPOSANT.md](docs/AJOUTER_UN_COMPOSANT.md).
+- Tests du noyau, sans carte : `./test/native/run.sh`.
+- La CI (GitHub Actions) lance les tests et compile le firmware à chaque push.
