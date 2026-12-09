@@ -6,6 +6,9 @@
     ./scripts/upload.mjs --port /dev/cu.usbserial-0001
     ./scripts/upload.mjs --erase              efface aussi la mémoire de la carte
                                               (réglages WiFi, /burn) avant l'upload
+    ./scripts/upload.mjs --name Brinnig       reflashe une carte sous ce nom, sans
+                                              toucher à device_names.txt ni à flashed.csv
+                                              (pendant le développement)
 
   1. Prend le premier nom de device_names.txt (sans le retirer encore).
   2. Écrit src/DeviceName.h (ignoré par git) : SSID = le nom,
@@ -40,18 +43,26 @@ const fail = (message) => {
   process.exit(1)
 }
 
-// --- 1. le prochain nom ---
-const names = (await fs.readFile(namesFile, 'utf8'))
-  .split('\n').map((line) => line.trim()).filter(Boolean)
-if (names.length === 0) fail(`plus aucun nom dans ${path.relative(root, namesFile)}`)
+// --- 1. le nom : --name, sinon le premier de la liste ---
+// String() : "--name 42" est lu comme un nombre par zx
+const fixedName = argv.name !== undefined && argv.name !== true ? String(argv.name).trim() : ''
+if (argv.name !== undefined && !fixedName) fail('--name demande un nom, par exemple --name Brinnig')
 
-const name = names[0]
+const names = fixedName ? [] : (await fs.readFile(namesFile, 'utf8'))
+  .split('\n').map((line) => line.trim()).filter(Boolean)
+if (!fixedName && names.length === 0) fail(`plus aucun nom dans ${path.relative(root, namesFile)}`)
+
+const name = fixedName || names[0]
 const hostname = toHostname(name)
-if (Buffer.byteLength(name, 'utf8') > 32) fail(`"${name}" fait plus de 32 octets : trop long pour un nom WiFi. Raccourcis-le dans device_names.txt.`)
+if (Buffer.byteLength(name, 'utf8') > 32) fail(`"${name}" fait plus de 32 octets : trop long pour un nom WiFi.` + (fixedName ? '' : ' Raccourcis-le dans device_names.txt.'))
 if (!hostname) fail(`"${name}" ne donne aucun hostname utilisable (lettres latines ou chiffres nécessaires).`)
 
-const left = names.length - 1
-console.log(chalk.bold(`Carte : ${name}`) + chalk.gray(`  (${hostname}.local, ${left} nom${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''} ensuite)`))
+if (fixedName) {
+  console.log(chalk.bold(`Carte : ${name}`) + chalk.gray(`  (${hostname}.local, --name : liste et flashed.csv inchangés)`))
+} else {
+  const left = names.length - 1
+  console.log(chalk.bold(`Carte : ${name}`) + chalk.gray(`  (${hostname}.local, ${left} nom${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''} ensuite)`))
+}
 
 // --- 2. le nom, pour cette compilation seulement ---
 await fs.writeFile(headerFile,
@@ -82,9 +93,14 @@ try {
 } finally {
   await fs.remove(headerFile)   // avant tout process.exit(), qui sauterait le finally
 }
-if (!uploaded) fail(`upload raté : "${name}" reste en tête de la liste pour le prochain essai.`)
+if (!uploaded) fail(fixedName ? 'upload raté.' : `upload raté : "${name}" reste en tête de la liste pour le prochain essai.`)
 
 // --- 4. l'upload a réussi : on consomme le nom et on garde une trace ---
+// (sauf avec --name : un reflash de développement ne compte pas)
+if (fixedName) {
+  console.log(chalk.green(`✓ ${name} flashée`) + chalk.gray(`  ${hostname}.local${mac ? `  MAC ${mac}` : ''}`))
+  process.exit(0)
+}
 await fs.writeFile(namesFile, names.slice(1).join('\n') + (names.length > 1 ? '\n' : ''))
 if (!(await fs.pathExists(logFile))) await fs.writeFile(logFile, 'name,hostname,mac,date\n')
 const csv = (value) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
