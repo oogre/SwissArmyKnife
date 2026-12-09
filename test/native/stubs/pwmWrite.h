@@ -33,6 +33,16 @@ class Pwm {
       }
       return 255;
     }
+    // Comme la vraie bibliothèque : attache sur ce canal s'il est libre, sans
+    // vérifier que la broche sait faire du PWM, et renvoie ch dans tous les cas.
+    uint8_t attach(int pin, int ch) {
+      if (mem[ch].pin == 255) mem[ch].pin = pin;
+      return ch;
+    }
+    uint8_t firstFreeCh() {
+      for (uint8_t c = 0; c < chMax; c++) if (mem[c].pin == 255) return c;
+      return 255;
+    }
     uint8_t attachServo(int pin) { return attach(pin); }
     float write(int pin, uint32_t d) { duty[pin] = d; return 0; }
     float writeServo(int pin, float v) { servo[pin] = v; return v; }

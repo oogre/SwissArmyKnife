@@ -411,6 +411,50 @@ static void test_pwm_servo_dcmotor() {
   CHECK(pwmShared::channels().used == 3);
 }
 
+static void test_dc_motor_two_pins() {
+  reset(); FakeTransport t; sak::Router r(t);
+  Pwm& hw = pwmShared::driver();
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26)));   // DRV8833 : IN1, IN2
+  CHECK_EQ(t.last(), "/DCmotor/0/status 0");
+  CHECK(hw.mem[0].pin == 25 && hw.mem[1].pin == 26);    // les 2 canaux d'une même paire
+  CHECK(pwmShared::channels().used == 1);                // une seule paire consommée
+  CHECK(hw.duty[25] == 0 && hw.duty[26] == 0);          // démarre à l'arrêt
+
+  r.dispatch(sak::Message("/DCmotor/0/speed").addInt(50));
+  CHECK(hw.duty[25] == 0 && hw.duty[26] == 0);          // vitesse sans sens : toujours à l'arrêt
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(1));
+  CHECK(hw.duty[25] == 127 && hw.duty[26] == 0);        // avant : PWM sur IN1
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(-1));
+  CHECK(hw.duty[25] == 0 && hw.duty[26] == 127);        // arrière : PWM sur IN2
+  r.dispatch(sak::Message("/DCmotor/0/speed").addInt(100));
+  CHECK(hw.duty[26] == 255);
+  r.dispatch(sak::Message("/DCmotor/0/dir").addInt(0));
+  CHECK(hw.duty[25] == 0 && hw.duty[26] == 0);          // arrêt : roue libre
+
+  // mélange avec les autres composants PWM : les paires restent cohérentes
+  r.dispatch(sak::Message("/setup/servo").addInt(13));
+  CHECK(hw.mem[2].pin == 13 && hw.mem[3].pin == 13);
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(16).addInt(17).addInt(18)));   // L298N
+  CHECK(hw.mem[4].pin == 18 && hw.mem[5].pin == 18);
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(32).addInt(33)));
+  CHECK(hw.mem[6].pin == 32 && hw.mem[7].pin == 33);
+  CHECK(pwmShared::channels().used == 4);
+
+  // erreurs : rien n'est attaché
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(4).addInt(4)));
+  CHECK_EQ(t.last(), "/error /setup/DCmotor : IN1 and IN2 must be different pins");
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(4).addInt(35)));
+  CHECK_EQ(t.last(), "/error /setup/DCmotor : pin 35 can't output PWM");
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(4).addInt(13)));
+  CHECK_EQ(t.last(), "/error /setup/DCmotor : pin 13 is already used by another PWM component");
+  CHECK(hw.mem[8].pin == 255);
+  CHECK(pwmShared::channels().used == 4);
+  CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(4)));
+  CHECK_EQ(t.last(), "/error /setup/DCmotor : \"ii[i]\" needed, \"i\" received");
+
+  CHECK_EQ(r.serialize(), "/setup/DCmotor i:25 i:26\n/setup/servo i:13\n/setup/DCmotor i:16 i:17 i:18\n/setup/DCmotor i:32 i:33\n");
+}
+
 static void test_shared_resource_limit() {
   reset(); FakeTransport t; sak::Router r(t);
   // 5 PWM + 3 servos = 8 paires : tout est pris
@@ -1298,6 +1342,7 @@ int main() {
   test_encoder();
   test_touch();
   test_pwm_servo_dcmotor();
+  test_dc_motor_two_pins();
   test_shared_resource_limit();
   test_setup_failure();
   test_pwm_burn_roundtrip();
