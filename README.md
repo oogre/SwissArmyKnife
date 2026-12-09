@@ -273,6 +273,7 @@ Dans les deux cas, le moteur n'utilise qu'un des 8 canaux PWM partagés. Il dém
 | <- | `/DCmotor/(ID)/status` | Entier | confirme le numéro |
 | -> | `/DCmotor/(ID)/speed` | Entier | vitesse de 0 à 100 |
 | -> | `/DCmotor/(ID)/dir` | Entier | -1 : arrière, 0 : arrêt, 1 : avant (seul le signe compte) |
+| -> | `/DCmotor/(ID)/freq` | Entier | fréquence du PWM, 100 à 40000 Hz (défaut 20000, inaudible). Plus bas, le moteur siffle ; un L298N qui chauffe ou démarre mal à basse vitesse peut repasser à 1000. Sauvegardée par `/burn` |
 
 ### Moteur pas à pas
 

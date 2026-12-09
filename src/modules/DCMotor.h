@@ -18,13 +18,22 @@
     -> /DCmotor/N/dir [DIR]        -1 : arrière, 0 : arrêt, 1 : avant
                                    (seul le signe compte : -5 = -1)
     <- /DCmotor/N/dir/status DIR
+    -> /DCmotor/N/freq [HZ]        fréquence du PWM, 100 à 40000 Hz
+    <- /DCmotor/N/freq/status HZ   (défaut 20000, sauvegardée par /burn)
 
   Le moteur démarre à l'arrêt, vitesse 0. Arrêt = roue libre (toutes les
   sorties à 0).
 
+  Fréquence : à 1000 Hz, le moteur siffle (on entend le PWM). Au-dessus de
+  20000 Hz, on ne l'entend plus. Le DRV8833 le supporte sans problème ; un
+  L298N, plus lent, chauffe un peu plus et démarre moins bien à basse
+  vitesse : on peut alors redescendre (ex. /DCmotor/N/freq 1000).
+  Ce n'est pas un argument du setup : "ii[i][i]" serait ambigu
+  (3 entiers = 3 broches, ou 2 broches + fréquence ?).
+
   Dans les deux modes, le moteur n'utilise qu'une paire de canaux PWM sur
-  les 8 partagés avec PWM et servo : en 2 broches, IN1 et IN2 prennent les
-  deux canaux de la même paire (même fréquence, 1000 Hz).
+  les 8 partagés avec PWM et servo, donc sa fréquence ne gêne personne :
+  en 2 broches, IN1 et IN2 prennent les deux canaux de la même paire.
 */
 
 #include "PwmChannels.h"
@@ -36,18 +45,24 @@ class DCMotor : public sak::Device {
     uint8_t pinSpeed;
     int32_t speed = 0;
     int32_t dir = 0;
+    int32_t freq = 20000;
 
-    // Applique sens et vitesse sur les broches, selon le mode.
+    // 8 bits : 0 à 255. À 40000 Hz, l'ESP32 permettrait encore 10 bits
+    // (fréquence × 2^bits <= 80 MHz), 8 suffisent largement pour un moteur.
+    static const uint8_t RESOLUTION = 8;
+
+    // Applique sens, vitesse et fréquence sur les broches, selon le mode.
+    // (pwmWrite ne reconfigure le timer que si la fréquence a changé.)
     void apply() {
       int32_t duty = speed * 255 / 100;
       Pwm& pwm = pwmShared::driver();
       if (twoPins) {
-        pwm.write(pinA, dir > 0 ? duty : 0);
-        pwm.write(pinB, dir < 0 ? duty : 0);
+        pwm.write(pinA, dir > 0 ? duty : 0, freq, RESOLUTION);
+        pwm.write(pinB, dir < 0 ? duty : 0, freq, RESOLUTION);
       } else {
         digitalWrite(pinA, dir < 0 ? HIGH : LOW);
         digitalWrite(pinB, dir > 0 ? HIGH : LOW);
-        pwm.write(pinSpeed, duty);
+        pwm.write(pinSpeed, duty, freq, RESOLUTION);
       }
     }
 
@@ -101,6 +116,9 @@ class DCMotor : public sak::Device {
         apply();
         reply("dir", dir);
       });
+      addParam("freq",
+               [this]() { return freq; },
+               [this](int32_t v) { freq = pwmShared::clamp(v, 100, 40000); apply(); });
     }
 };
 SAK_REGISTER_DEVICE_USING(DCMotor, "DCmotor", "ii[i]", 8, pwmShared::channels())

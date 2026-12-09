@@ -454,7 +454,36 @@ static void test_dc_motor_two_pins() {
   CHECK(r.dispatch(sak::Message("/setup/DCmotor").addInt(4)));
   CHECK_EQ(t.last(), "/error /setup/DCmotor : \"ii[i]\" needed, \"i\" received");
 
-  CHECK_EQ(r.serialize(), "/setup/DCmotor i:25 i:26\n/setup/servo i:13\n/setup/DCmotor i:16 i:17 i:18\n/setup/DCmotor i:32 i:33\n");
+  CHECK_EQ(r.serialize(), "/setup/DCmotor i:25 i:26 freq=20000\n/setup/servo i:13\n/setup/DCmotor i:16 i:17 i:18 freq=20000\n/setup/DCmotor i:32 i:33 freq=20000\n");
+}
+
+static void test_dc_motor_frequency() {
+  reset(); FakeTransport t; sak::Router r(t);
+  Pwm& hw = pwmShared::driver();
+  r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26).addInt(27));   // L298N
+  CHECK(hw.freq[27] == 20000);                           // défaut : inaudible
+  r.dispatch(sak::Message("/DCmotor/0/freq"));
+  CHECK_EQ(t.last(), "/DCmotor/0/freq/status 20000");
+  r.dispatch(sak::Message("/DCmotor/0/speed").addInt(50));
+  r.dispatch(sak::Message("/DCmotor/0/freq").addInt(1000));
+  CHECK_EQ(t.last(), "/DCmotor/0/freq/status 1000");
+  CHECK(hw.freq[27] == 1000 && hw.duty[27] == 127);    // appliquée tout de suite, vitesse gardée
+  r.dispatch(sak::Message("/DCmotor/0/freq").addInt(100000));
+  CHECK_EQ(t.last(), "/DCmotor/0/freq/status 40000");    // bornée
+  r.dispatch(sak::Message("/DCmotor/0/freq").addInt(5));
+  CHECK_EQ(t.last(), "/DCmotor/0/freq/status 100");
+
+  r.dispatch(sak::Message("/setup/DCmotor").addInt(32).addInt(33));               // DRV8833
+  r.dispatch(sak::Message("/DCmotor/1/freq").addInt(25000));
+  CHECK(hw.freq[32] == 25000 && hw.freq[33] == 25000);  // les deux broches de la paire
+
+  // /burn garde la fréquence
+  r.dispatch(sak::Message("/DCmotor/0/freq").addInt(1500));
+  String saved = r.serialize();
+  CHECK_EQ(saved, "/setup/DCmotor i:25 i:26 i:27 freq=1500\n/setup/DCmotor i:32 i:33 freq=25000\n");
+  reset(); FakeTransport t2; sak::Router r2(t2);
+  CHECK(r2.restore("/setup/DCmotor i:25 i:26 i:27 freq=1500"));
+  CHECK(pwmShared::driver().freq[27] == 1500);
 }
 
 static void test_shared_resource_limit() {
@@ -491,7 +520,7 @@ static void test_pwm_burn_roundtrip() {
   r.dispatch(sak::Message("/setup/servo").addInt(13));
   r.dispatch(sak::Message("/setup/DCmotor").addInt(25).addInt(26).addInt(27));
   String burned = r.serialize();
-  CHECK_EQ(burned, "/setup/PWM i:2\n/setup/servo i:13\n/setup/DCmotor i:25 i:26 i:27\n");
+  CHECK_EQ(burned, "/setup/PWM i:2\n/setup/servo i:13\n/setup/DCmotor i:25 i:26 i:27 freq=20000\n");
   reset(); FakeTransport t2; sak::Router r2(t2);
   int start = 0;
   while (start < (int)burned.length()) {
@@ -1393,6 +1422,7 @@ int main() {
   test_touch();
   test_pwm_servo_dcmotor();
   test_dc_motor_two_pins();
+  test_dc_motor_frequency();
   test_shared_resource_limit();
   test_setup_failure();
   test_pwm_burn_roundtrip();

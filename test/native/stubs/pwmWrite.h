@@ -13,6 +13,7 @@ class Pwm {
     mem_t mem[16];
     std::map<int, uint32_t> duty;     // dernière valeur écrite par broche
     std::map<int, float>    servo;    // dernière position servo par broche
+    std::map<int, uint32_t> freq;     // dernière fréquence demandée par broche
 
     static bool isPwmPin(int pin) { return pin >= 0 && pin < 34; }  // 34..39 : entrées seules
 
@@ -45,9 +46,10 @@ class Pwm {
     }
     uint8_t attachServo(int pin) { return attach(pin); }
     float write(int pin, uint32_t d) { duty[pin] = d; return 0; }
+    float write(int pin, uint32_t d, uint32_t f, uint8_t) { duty[pin] = d; freq[pin] = f; return f; }
     float writeServo(int pin, float v) { servo[pin] = v; return v; }
 
-    void reset() { for (uint8_t c = 0; c < chMax; c++) mem[c].pin = 255; duty.clear(); servo.clear(); }
+    void reset() { for (uint8_t c = 0; c < chMax; c++) mem[c].pin = 255; duty.clear(); servo.clear(); freq.clear(); }
 };
 
 #endif

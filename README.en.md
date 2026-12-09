@@ -273,6 +273,7 @@ Either way, the motor uses only one of the 8 shared PWM channels. It starts stop
 | <- | `/DCmotor/(ID)/status` | Integer | confirms the number |
 | -> | `/DCmotor/(ID)/speed` | Integer | speed from 0 to 100 |
 | -> | `/DCmotor/(ID)/dir` | Integer | -1: backward, 0: stop, 1: forward (only the sign matters) |
+| -> | `/DCmotor/(ID)/freq` | Integer | PWM frequency, 100 to 40000 Hz (default 20000, inaudible). Lower, the motor whines; an L298N that heats up or starts badly at low speed can go back to 1000. Saved by `/burn` |
 
 ### Stepper motor
 
