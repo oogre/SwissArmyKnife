@@ -9,3 +9,4 @@
 
 # généré par scripts/upload.mjs, propre à chaque carte
 src/DeviceName.h
+scripts/flashed.csv
