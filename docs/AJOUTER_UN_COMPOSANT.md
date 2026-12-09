@@ -1,6 +1,6 @@
 # Ajouter un composant
 
-Depuis le nouveau noyau (`src/core`), ajouter un composant demande **un fichier et une ligne**. On ne touche ni à `main.cpp`, ni à `/burn`.
+Depuis le nouveau noyau (`src/core`), ajouter un composant au firmware demande **un fichier et une ligne**. On ne touche ni à `main.cpp`, ni à `/burn`. Il reste ensuite à le déclarer au module Chataigne (étape 3), ce que les tests vérifient.
 
 ## 1. Créer `src/modules/MonComposant.h`
 
@@ -207,7 +207,27 @@ Une commande de signature `"b"` reçoit un blob OSC (des octets bruts). On le li
 #include "LightSensor.h"
 ```
 
-C'est tout. Au démarrage, `/setup/light` existe, `/describe` le liste, et `/burn` sait le sauvegarder.
+Au démarrage, `/setup/light` existe, `/describe` le liste, et `/burn` sait le sauvegarder.
+
+## 3. Le déclarer au module Chataigne
+
+Le module [chataigne/SwissArmyKnife](../chataigne/SwissArmyKnife/README.md) ne lit pas le firmware : il faut lui présenter le composant. `./test/native/run.sh` échoue tant que ce n'est pas fait, avec un message qui dit ce qui manque.
+
+1. Dans `SwissArmyKnife.js`, ajouter une entrée à la table `TYPES`. Elle doit nommer chaque paramètre et chaque commande du composant, soit comme contrôle du panneau, soit dans `skip`. `delay`, `active` et `strob` sont couverts par `sensor: true`, et `debug` est ajouté d'office.
+   ```js
+   { type: "light", label: "Light", sensor: true,
+     values: [["Value", "int"]],
+     controls: [
+       { n: "Threshold", k: "param", a: "threshold", min: 0, max: 4095 }
+     ] },
+   ```
+2. Toujours dans le script, ajouter la fonction de setup :
+   ```js
+   function setupLight(pin) { local.send("/setup/light", I(pin)); }
+   ```
+3. Dans `module.json`, ajouter la commande `"Setup Light"` (menu `Setup`, callback `setupLight`) et le type à la liste `Add Component > Type`.
+
+Les types de contrôle (`param`, `bool`, `trigger`…) sont expliqués en tête du script.
 
 ## Ce que le noyau fait pour vous
 

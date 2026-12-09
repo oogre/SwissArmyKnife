@@ -4,6 +4,9 @@
 #include <vector>
 #include <map>
 #include <deque>
+#include <string>
+#include <fstream>
+#include <sstream>
 #include "Arduino.h"
 #include "core/Core.h"
 #include "modules/Modules.h"
@@ -1404,6 +1407,100 @@ static void test_describe() {
     if (t.sent[n].toString() == "/describe/type servo i 8 PWM channel") servoLine = true;
   }
   CHECK(servoLine);
+
+  // les composants créés sont listés à la fin
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(35));
+  t.clear();
+  r.dispatch(sak::Message("/describe"));
+  CHECK_EQ(t.sent[t.sent.size() - 2].toString(), "/describe/device potentiometer 0");
+  CHECK_EQ(t.last(), "/describe/device potentiometer 1");
+}
+
+/*
+  Le module Chataigne (chataigne/SwissArmyKnife) doit connaître chaque
+  composant du firmware et chacune de ses commandes. Ce test échoue quand
+  on ajoute un composant ou une commande sans mettre le module à jour.
+*/
+static std::string readRepoFile(const char* relative) {
+  std::string here = __FILE__;
+  std::string root = here.substr(0, here.rfind("test/native/"));
+  std::ifstream in((root + relative).c_str());
+  std::stringstream ss; ss << in.rdbuf();
+  return ss.str();
+}
+
+// Un composant de chaque type, avec des arguments valides pour les stubs.
+static void createOneOfEach(sak::Router& r) {
+  stub::i2cPresent[0x27] = stub::i2cPresent[0x3C] = stub::i2cPresent[0x68] = true;
+  stub::i2cPresent[0x4C] = stub::i2cPresent[0x57] = true;
+  r.dispatch(sak::Message("/setup/potentiometer").addInt(34));
+  r.dispatch(sak::Message("/setup/input").addInt(4));
+  r.dispatch(sak::Message("/setup/input_pullup").addInt(5));
+  r.dispatch(sak::Message("/setup/output").addInt(2));
+  r.dispatch(sak::Message("/setup/polyButton"));
+  r.dispatch(sak::Message("/setup/encoder").addInt(18).addInt(19));
+  r.dispatch(sak::Message("/setup/touch").addInt(27));
+  r.dispatch(sak::Message("/setup/dist").addInt(12).addInt(13));
+  r.dispatch(sak::Message("/setup/tempHumidity").addInt(14));
+  r.dispatch(sak::Message("/setup/rfid").addInt(16));
+  r.dispatch(sak::Message("/setup/serial").addInt(17));
+  r.dispatch(sak::Message("/setup/PWM").addInt(21));
+  r.dispatch(sak::Message("/setup/servo").addInt(22));
+  r.dispatch(sak::Message("/setup/DCmotor").addInt(23).addInt(25).addInt(26));
+  r.dispatch(sak::Message("/setup/stepper").addInt(10).addInt(11));
+  r.dispatch(sak::Message("/setup/strip").addInt(15).addInt(10));
+  r.dispatch(sak::Message("/setup/LCD"));
+  r.dispatch(sak::Message("/setup/display"));
+  r.dispatch(sak::Message("/setup/mpu9250"));
+  r.dispatch(sak::Message("/setup/accel"));
+  r.dispatch(sak::Message("/setup/heartBeat"));
+}
+
+static void test_chataigne_module() {
+  reset(); FakeTransport t; sak::Router r(t);
+  std::string js = readRepoFile("chataigne/SwissArmyKnife/SwissArmyKnife.js");
+  std::string json = readRepoFile("chataigne/SwissArmyKnife/module.json");
+  CHECK(js.size() > 0 && json.size() > 0);
+  size_t begin = js.find("// TYPES-BEGIN"), end = js.find("// TYPES-END");
+  CHECK(begin != std::string::npos && end != std::string::npos);
+  std::string table = js.substr(begin, end - begin);
+
+  createOneOfEach(r);
+  int types = 0;
+  for (sak::DeviceType* type = sak::DeviceType::head(); type; type = type->next) {
+    std::string name = type->name;
+    if (name == "display_test") continue;                    // type de ce fichier de test
+    types++;
+    sak::Device* device = r.find(type, 0);
+    if (!device) { printf("  FAIL no %s created by createOneOfEach()\n", name.c_str()); failures++; continue; }
+
+    // Une entrée dans TYPES (jusqu'à l'entrée suivante)
+    size_t at = table.find("{ type: \"" + name + "\"");
+    if (at == std::string::npos) { printf("  FAIL Chataigne : \"%s\" missing from TYPES\n", name.c_str()); failures++; continue; }
+    size_t next = table.find("\n  { type: ", at + 1);
+    std::string block = table.substr(at, next == std::string::npos ? std::string::npos : next - at);
+    bool sensor = block.find("sensor: true") != std::string::npos;
+
+    // Chaque paramètre et chaque commande
+    std::vector<std::string> names;
+    for (size_t n = 0; n < device->params().size(); n++) names.push_back(device->params()[n].name.c_str());
+    for (size_t n = 0; n < device->commands().size(); n++) names.push_back(device->commands()[n].name.c_str());
+    for (size_t n = 0; n < names.size(); n++) {
+      const std::string& c = names[n];
+      if (c == "debug") continue;                              // ajouté à tous par le module
+      if (sensor && (c == "delay" || c == "active" || c == "strob")) continue;
+      if (block.find("\"" + c + "\"") == std::string::npos) {
+        printf("  FAIL Chataigne : %s/%s missing from TYPES (controls, or skip)\n", name.c_str(), c.c_str());
+        failures++;
+      }
+      checks++;
+    }
+    // Une commande de setup, et le type dans la liste « Add Component »
+    CHECK(js.find("\"/setup/" + name + "\"") != std::string::npos);
+    CHECK(json.find("\"" + name + "\"") != std::string::npos);
+  }
+  CHECK(types == 21);
 }
 
 int main() {
@@ -1452,6 +1549,7 @@ int main() {
   test_debug();
   test_addresses_logged_on_creation();
   test_describe();
+  test_chataigne_module();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

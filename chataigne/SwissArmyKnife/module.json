@@ -1,0 +1,1269 @@
+{
+  "name": "SwissArmyKnife",
+  "type": "OSC",
+  "path": "Hardware",
+  "version": "1.0.0",
+  "description": "ESP32 SwissArmyKnife (OSC) : réglages réseau, commandes système, création et pilotage de tous les composants, valeurs des capteurs.",
+  "url": "https://github.com/oogre/SwissArmyKnife",
+  "downloadURL": "https://github.com/oogre/SwissArmyKnife/archive/refs/heads/main.zip",
+  "hasInput": true,
+  "hasOutput": true,
+  "hideDefaultCommands": false,
+  "hideDefaultParameters": [
+    "autoAdd",
+    "autoRange",
+    "autoFeedback",
+    "splitArguments",
+    "useHierarchy",
+    "colorSendMode",
+    "booleanSendMode",
+    "clearValues",
+    "pass_through"
+  ],
+  "defaults": {
+    "autoAdd": false,
+    "oscInput": {
+      "localPort": 9999
+    },
+    "OSC Outputs": {
+      "OSC Output": {
+        "local": false,
+        "remoteHost": "192.168.4.1",
+        "remotePort": 8888
+      }
+    }
+  },
+  "parameters": {
+    "Network": {
+      "type": "Container",
+      "collapsed": true,
+      "SSID": {
+        "type": "String",
+        "default": "",
+        "description": "nom du WiFi (point d'accès créé par la carte, ou WiFi existant) ; vide : inchangé"
+      },
+      "Password": {
+        "type": "String",
+        "default": "",
+        "description": "vide : inchangé (cocher Open Network pour un WiFi sans mot de passe)"
+      },
+      "Open Network": {
+        "type": "Boolean",
+        "default": false,
+        "description": "WiFi sans mot de passe"
+      },
+      "Hostname": {
+        "type": "String",
+        "default": "",
+        "description": "nom réseau (hostname.local) ; vide : inchangé"
+      },
+      "Connection": {
+        "type": "Enum",
+        "options": {
+          "Access Point": 0,
+          "Existing WiFi": 1,
+          "USB Serial": 2
+        }
+      },
+      "Board Input Port": {
+        "type": "Integer",
+        "default": 8888,
+        "min": 1,
+        "max": 65535,
+        "description": "port où la carte écoute (= Remote Port de la sortie OSC)"
+      },
+      "Board Output Port": {
+        "type": "Integer",
+        "default": 9999,
+        "min": 1,
+        "max": 65535,
+        "description": "port où la carte envoie (= Local Port de l'entrée OSC)"
+      },
+      "Output IP": {
+        "type": "String",
+        "default": "192.168.4.255",
+        "description": "IP où la carte envoie (.255 : tout le réseau)"
+      },
+      "Board IP": {
+        "type": "String",
+        "default": "192.168.4.1"
+      },
+      "Gateway": {
+        "type": "String",
+        "default": "192.168.4.1"
+      },
+      "Subnet": {
+        "type": "String",
+        "default": "255.255.0.0"
+      },
+      "Send To Board": {
+        "type": "Trigger",
+        "description": "envoie ces réglages ; ils s'appliquent au prochain démarrage (System > Restart)"
+      }
+    },
+    "System": {
+      "type": "Container",
+      "Debug All": {
+        "type": "Boolean",
+        "default": false,
+        "description": "affiche sur le port série de la carte les valeurs de tous les composants"
+      },
+      "Wait": {
+        "type": "Integer",
+        "default": 0,
+        "min": 0,
+        "max": 1000,
+        "description": "pause en ms à chaque tour de boucle de la carte"
+      },
+      "Refresh Components": {
+        "type": "Trigger",
+        "description": "relit la liste des composants créés sur la carte (/describe)"
+      },
+      "Burn": {
+        "type": "Trigger",
+        "description": "sauvegarde les composants : ils seront recréés au démarrage"
+      },
+      "Restart": {
+        "type": "Trigger",
+        "description": "redémarre la carte"
+      },
+      "Clear Saved Components": {
+        "type": "Trigger",
+        "description": "efface la sauvegarde des composants et redémarre"
+      },
+      "Reset All Settings": {
+        "type": "Trigger",
+        "description": "efface TOUS les réglages (réseau compris) et redémarre"
+      }
+    },
+    "Add Component": {
+      "type": "Container",
+      "Type": {
+        "type": "Enum",
+        "options": {
+          "Potentiometer": "potentiometer",
+          "Input": "input",
+          "Input Pullup": "input_pullup",
+          "PolyButton": "polyButton",
+          "Encoder": "encoder",
+          "Touch": "touch",
+          "Distance": "dist",
+          "Temp Humidity": "tempHumidity",
+          "Heart Beat": "heartBeat",
+          "Accelerometer": "accel",
+          "MPU9250": "mpu9250",
+          "RFID": "rfid",
+          "Serial": "serial",
+          "Output": "output",
+          "PWM": "PWM",
+          "Servo": "servo",
+          "DC Motor": "DCmotor",
+          "Stepper": "stepper",
+          "LED Strip": "strip",
+          "LCD": "LCD",
+          "OLED": "display"
+        }
+      },
+      "Arguments": {
+        "type": "String",
+        "default": "34",
+        "description": "nombres séparés par des espaces, ex. \"34\" ou \"25 26 27\" (voir le README)"
+      },
+      "Create": {
+        "type": "Trigger",
+        "description": "envoie /setup/<type> <arguments>"
+      }
+    }
+  },
+  "scripts": [
+    "SwissArmyKnife.js"
+  ],
+  "values": {},
+  "commands": {
+    "Burn": {
+      "menu": "System",
+      "callback": "sysBurn",
+      "parameters": {}
+    },
+    "Restart": {
+      "menu": "System",
+      "callback": "sysRestart",
+      "parameters": {}
+    },
+    "Refresh Components": {
+      "menu": "System",
+      "callback": "sysDescribe",
+      "parameters": {}
+    },
+    "Debug All": {
+      "menu": "System",
+      "callback": "sysDebug",
+      "parameters": {
+        "Debug": {
+          "type": "Boolean",
+          "default": true,
+          "useForMapping": true
+        }
+      }
+    },
+    "Wait": {
+      "menu": "System",
+      "callback": "sysWait",
+      "parameters": {
+        "Wait (ms)": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 1000,
+          "useForMapping": true
+        }
+      }
+    },
+    "Clear Saved Components": {
+      "menu": "System",
+      "callback": "sysClear",
+      "parameters": {}
+    },
+    "Reset All Settings": {
+      "menu": "System",
+      "callback": "sysReset",
+      "parameters": {}
+    },
+    "Setup Potentiometer": {
+      "menu": "Setup",
+      "callback": "setupPotentiometer",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 34,
+          "min": 0,
+          "max": 39,
+          "description": "ADC1 : 32, 33, 34, 35, 36, 39"
+        }
+      }
+    },
+    "Setup Input": {
+      "menu": "Setup",
+      "callback": "setupInput",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 4,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Input Pullup": {
+      "menu": "Setup",
+      "callback": "setupInputPullup",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 4,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Output": {
+      "menu": "Setup",
+      "callback": "setupOutput",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 2,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup PolyButton": {
+      "menu": "Setup",
+      "callback": "setupPolyButton",
+      "parameters": {}
+    },
+    "Setup Encoder": {
+      "menu": "Setup",
+      "callback": "setupEncoder",
+      "parameters": {
+        "DT Pin": {
+          "type": "Integer",
+          "default": 25,
+          "min": 0,
+          "max": 39
+        },
+        "CLK Pin": {
+          "type": "Integer",
+          "default": 26,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Touch": {
+      "menu": "Setup",
+      "callback": "setupTouch",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 4,
+          "min": 0,
+          "max": 39,
+          "description": "4, 12, 13, 14, 15, 27, 32, 33"
+        }
+      }
+    },
+    "Setup Distance": {
+      "menu": "Setup",
+      "callback": "setupDist",
+      "parameters": {
+        "Trig Pin": {
+          "type": "Integer",
+          "default": 12,
+          "min": 0,
+          "max": 39
+        },
+        "Echo Pin": {
+          "type": "Integer",
+          "default": 13,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Temp Humidity": {
+      "menu": "Setup",
+      "callback": "setupTempHumidity",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 14,
+          "min": 0,
+          "max": 39
+        },
+        "Sensor": {
+          "type": "Enum",
+          "options": {
+            "DHT11": 11,
+            "DHT12": 12,
+            "DHT21 / AM2301": 21,
+            "DHT22": 22
+          }
+        }
+      }
+    },
+    "Setup RFID": {
+      "menu": "Setup",
+      "callback": "setupRfid",
+      "parameters": {
+        "RX Pin": {
+          "type": "Integer",
+          "default": 16,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Serial": {
+      "menu": "Setup",
+      "callback": "setupSerial",
+      "parameters": {
+        "RX Pin": {
+          "type": "Integer",
+          "default": 16,
+          "min": 0,
+          "max": 39
+        },
+        "Baud": {
+          "type": "Integer",
+          "default": 9600,
+          "min": 300,
+          "max": 115200
+        },
+        "TX Pin": {
+          "type": "Integer",
+          "default": -1,
+          "min": -1,
+          "max": 39,
+          "description": "-1 : réception seulement"
+        }
+      }
+    },
+    "Setup PWM": {
+      "menu": "Setup",
+      "callback": "setupPwm",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 18,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Servo": {
+      "menu": "Setup",
+      "callback": "setupServo",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 19,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup DC Motor (3 pins)": {
+      "menu": "Setup",
+      "callback": "setupDcMotor3",
+      "parameters": {
+        "Pin A": {
+          "type": "Integer",
+          "default": 25,
+          "min": 0,
+          "max": 39
+        },
+        "Pin B": {
+          "type": "Integer",
+          "default": 26,
+          "min": 0,
+          "max": 39
+        },
+        "Speed Pin": {
+          "type": "Integer",
+          "default": 27,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup DC Motor (2 pins)": {
+      "menu": "Setup",
+      "callback": "setupDcMotor2",
+      "parameters": {
+        "IN1 Pin": {
+          "type": "Integer",
+          "default": 25,
+          "min": 0,
+          "max": 39
+        },
+        "IN2 Pin": {
+          "type": "Integer",
+          "default": 26,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Stepper (STEP DIR)": {
+      "menu": "Setup",
+      "callback": "setupStepper2",
+      "parameters": {
+        "DIR Pin": {
+          "type": "Integer",
+          "default": 26,
+          "min": 0,
+          "max": 39
+        },
+        "STEP Pin": {
+          "type": "Integer",
+          "default": 27,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup Stepper (4 coils)": {
+      "menu": "Setup",
+      "callback": "setupStepper4",
+      "parameters": {
+        "Pin A": {
+          "type": "Integer",
+          "default": 14,
+          "min": 0,
+          "max": 39
+        },
+        "Pin B": {
+          "type": "Integer",
+          "default": 27,
+          "min": 0,
+          "max": 39
+        },
+        "Pin C": {
+          "type": "Integer",
+          "default": 26,
+          "min": 0,
+          "max": 39
+        },
+        "Pin D": {
+          "type": "Integer",
+          "default": 25,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "Setup LED Strip": {
+      "menu": "Setup",
+      "callback": "setupStrip",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 15,
+          "min": 0,
+          "max": 39
+        },
+        "LED Count": {
+          "type": "Integer",
+          "default": 10,
+          "min": 1,
+          "max": 1024
+        }
+      }
+    },
+    "Setup LCD": {
+      "menu": "Setup",
+      "callback": "setupLcd",
+      "parameters": {
+        "Address": {
+          "type": "Integer",
+          "default": 39,
+          "min": 0,
+          "max": 127,
+          "description": "39 = 0x27, 63 = 0x3F"
+        },
+        "Columns": {
+          "type": "Integer",
+          "default": 16,
+          "min": 1,
+          "max": 40
+        },
+        "Rows": {
+          "type": "Integer",
+          "default": 2,
+          "min": 1,
+          "max": 4
+        }
+      }
+    },
+    "Setup OLED": {
+      "menu": "Setup",
+      "callback": "setupOled",
+      "parameters": {
+        "Address": {
+          "type": "Enum",
+          "options": {
+            "0x3C": 60,
+            "0x3D": 61
+          }
+        }
+      }
+    },
+    "Setup MPU9250": {
+      "menu": "Setup",
+      "callback": "setupMpu9250",
+      "parameters": {
+        "Address": {
+          "type": "Enum",
+          "options": {
+            "0x68": 104,
+            "0x69 (AD0 at 3.3V)": 105
+          }
+        }
+      }
+    },
+    "Setup Accelerometer": {
+      "menu": "Setup",
+      "callback": "setupAccel",
+      "parameters": {}
+    },
+    "Setup Heart Beat": {
+      "menu": "Setup",
+      "callback": "setupHeartBeat",
+      "parameters": {}
+    },
+    "Debug": {
+      "menu": "Components",
+      "callback": "cmdDebug",
+      "parameters": {
+        "Type": {
+          "type": "Enum",
+          "options": {
+            "Potentiometer": "potentiometer",
+            "Input": "input",
+            "Input Pullup": "input_pullup",
+            "PolyButton": "polyButton",
+            "Encoder": "encoder",
+            "Touch": "touch",
+            "Distance": "dist",
+            "Temp Humidity": "tempHumidity",
+            "Heart Beat": "heartBeat",
+            "Accelerometer": "accel",
+            "MPU9250": "mpu9250",
+            "RFID": "rfid",
+            "Serial": "serial",
+            "Output": "output",
+            "PWM": "PWM",
+            "Servo": "servo",
+            "DC Motor": "DCmotor",
+            "Stepper": "stepper",
+            "LED Strip": "strip",
+            "LCD": "LCD",
+            "OLED": "display"
+          }
+        },
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Debug": {
+          "type": "Boolean",
+          "default": true,
+          "useForMapping": true
+        }
+      }
+    },
+    "Sensor Delay": {
+      "menu": "Sensors",
+      "callback": "cmdDelay",
+      "parameters": {
+        "Type": {
+          "type": "Enum",
+          "options": {
+            "Potentiometer": "potentiometer",
+            "Input": "input",
+            "Input Pullup": "input_pullup",
+            "PolyButton": "polyButton",
+            "Encoder": "encoder",
+            "Touch": "touch",
+            "Distance": "dist",
+            "Temp Humidity": "tempHumidity",
+            "Heart Beat": "heartBeat",
+            "Accelerometer": "accel",
+            "MPU9250": "mpu9250"
+          }
+        },
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Delay (ms)": {
+          "type": "Integer",
+          "default": 100,
+          "min": 0,
+          "max": 60000,
+          "useForMapping": true
+        }
+      }
+    },
+    "Sensor Active": {
+      "menu": "Sensors",
+      "callback": "cmdActive",
+      "parameters": {
+        "Type": {
+          "type": "Enum",
+          "options": {
+            "Potentiometer": "potentiometer",
+            "Input": "input",
+            "Input Pullup": "input_pullup",
+            "PolyButton": "polyButton",
+            "Encoder": "encoder",
+            "Touch": "touch",
+            "Distance": "dist",
+            "Temp Humidity": "tempHumidity",
+            "Heart Beat": "heartBeat",
+            "Accelerometer": "accel",
+            "MPU9250": "mpu9250"
+          }
+        },
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Active": {
+          "type": "Boolean",
+          "default": true,
+          "useForMapping": true
+        }
+      }
+    },
+    "Sensor Strob": {
+      "menu": "Sensors",
+      "callback": "cmdStrob",
+      "parameters": {
+        "Type": {
+          "type": "Enum",
+          "options": {
+            "Potentiometer": "potentiometer",
+            "Input": "input",
+            "Input Pullup": "input_pullup",
+            "PolyButton": "polyButton",
+            "Encoder": "encoder",
+            "Touch": "touch",
+            "Distance": "dist",
+            "Temp Humidity": "tempHumidity",
+            "Heart Beat": "heartBeat",
+            "Accelerometer": "accel",
+            "MPU9250": "mpu9250"
+          }
+        },
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Strob": {
+          "type": "Boolean",
+          "default": false,
+          "description": "1 : envoi continu, 0 : seulement quand la valeur change",
+          "useForMapping": true
+        }
+      }
+    },
+    "Output Set": {
+      "menu": "Output",
+      "callback": "outputSet",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Value": {
+          "type": "Boolean",
+          "default": true,
+          "useForMapping": true
+        }
+      }
+    },
+    "PWM Set": {
+      "menu": "PWM",
+      "callback": "pwmSet",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Value": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 255,
+          "useForMapping": true
+        }
+      }
+    },
+    "Servo Position": {
+      "menu": "Servo",
+      "callback": "servoPosition",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Position": {
+          "type": "Integer",
+          "default": 90,
+          "min": 0,
+          "max": 180,
+          "description": "degrés",
+          "useForMapping": true
+        }
+      }
+    },
+    "DC Motor Speed": {
+      "menu": "DC Motor",
+      "callback": "dcSpeed",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Speed": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "description": "%",
+          "useForMapping": true
+        }
+      }
+    },
+    "DC Motor Direction": {
+      "menu": "DC Motor",
+      "callback": "dcDirection",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Direction": {
+          "type": "Enum",
+          "options": {
+            "Forward": 1,
+            "Stop": 0,
+            "Backward": -1
+          },
+          "useForMapping": true
+        }
+      }
+    },
+    "DC Motor Frequency": {
+      "menu": "DC Motor",
+      "callback": "dcFrequency",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Frequency (Hz)": {
+          "type": "Integer",
+          "default": 20000,
+          "min": 100,
+          "max": 40000
+        }
+      }
+    },
+    "Stepper Move": {
+      "menu": "Stepper",
+      "callback": "stepperMove",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Steps": {
+          "type": "Integer",
+          "default": 48,
+          "description": ">0 : horaire, <0 : anti-horaire",
+          "useForMapping": true
+        }
+      }
+    },
+    "Stepper Stop": {
+      "menu": "Stepper",
+      "callback": "stepperStop",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "Stepper Speed": {
+      "menu": "Stepper",
+      "callback": "stepperSpeed",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Speed": {
+          "type": "Integer",
+          "default": 50,
+          "min": 0,
+          "max": 100,
+          "useForMapping": true
+        }
+      }
+    },
+    "LED Strip Set LED": {
+      "menu": "LED Strip",
+      "callback": "stripSetLed",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "LED": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 1023,
+          "useForMapping": true
+        },
+        "Color": {
+          "type": "Color",
+          "default": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "useForMapping": true,
+          "description": "l'alpha règle la luminosité de cette LED"
+        }
+      }
+    },
+    "LED Strip Fill": {
+      "menu": "LED Strip",
+      "callback": "stripFill",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Color": {
+          "type": "Color",
+          "default": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "useForMapping": true
+        }
+      }
+    },
+    "LED Strip Clear": {
+      "menu": "LED Strip",
+      "callback": "stripClear",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "LED Strip Brightness": {
+      "menu": "LED Strip",
+      "callback": "stripBrightness",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Brightness": {
+          "type": "Integer",
+          "default": 255,
+          "min": 0,
+          "max": 255,
+          "useForMapping": true
+        }
+      }
+    },
+    "LCD Print": {
+      "menu": "LCD",
+      "callback": "lcdPrint",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Text": {
+          "type": "String",
+          "default": "Hello",
+          "useForMapping": true
+        }
+      }
+    },
+    "LCD Print At": {
+      "menu": "LCD",
+      "callback": "lcdPrintAt",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Column": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 39
+        },
+        "Row": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        },
+        "Text": {
+          "type": "String",
+          "default": "Hello",
+          "useForMapping": true
+        }
+      }
+    },
+    "LCD Clear": {
+      "menu": "LCD",
+      "callback": "lcdClear",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "LCD Clear Row": {
+      "menu": "LCD",
+      "callback": "lcdClearRow",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Row": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        }
+      }
+    },
+    "LCD Home": {
+      "menu": "LCD",
+      "callback": "lcdHome",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "LCD Set Cursor": {
+      "menu": "LCD",
+      "callback": "lcdSetCursor",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Column": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 39
+        },
+        "Row": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        }
+      }
+    },
+    "LCD Progress Bar": {
+      "menu": "LCD",
+      "callback": "lcdProgress",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Percent": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 100,
+          "useForMapping": true
+        },
+        "Row": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 3
+        }
+      }
+    },
+    "LCD Switch": {
+      "menu": "LCD",
+      "callback": "lcdSwitch",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Option": {
+          "type": "Enum",
+          "options": {
+            "Backlight": "backlight",
+            "Display": "display",
+            "Cursor": "cursor",
+            "Blink": "blink",
+            "Right To Left": "textDir",
+            "Autoscroll": "autoscroll"
+          }
+        },
+        "On": {
+          "type": "Boolean",
+          "default": true,
+          "useForMapping": true
+        }
+      }
+    },
+    "LCD Check Connection": {
+      "menu": "LCD",
+      "callback": "lcdCheck",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "Encoder Reset": {
+      "menu": "Encoder",
+      "callback": "encoderReset",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        }
+      }
+    },
+    "PolyButton Add Pin": {
+      "menu": "PolyButton",
+      "callback": "polyButtonAdd",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Pin": {
+          "type": "Integer",
+          "default": 4,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
+    "RFID Timeout": {
+      "menu": "RFID",
+      "callback": "rfidTimeout",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Timeout (ms)": {
+          "type": "Integer",
+          "default": 500,
+          "min": 0,
+          "max": 60000
+        }
+      }
+    },
+    "Serial Print": {
+      "menu": "Serial",
+      "callback": "serialPrint",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Text": {
+          "type": "String",
+          "default": "",
+          "useForMapping": true
+        }
+      }
+    },
+    "Serial Print Line": {
+      "menu": "Serial",
+      "callback": "serialPrintln",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Text": {
+          "type": "String",
+          "default": "",
+          "useForMapping": true
+        }
+      }
+    }
+  }
+}

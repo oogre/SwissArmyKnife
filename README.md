@@ -18,6 +18,7 @@ Le principe : on envoie à la carte `/setup/<composant>` avec les broches utilis
 - [Réseau](#réseau)
 - [Fonctionnement général](#fonctionnement-général)
 - [Composants](#composants)
+- [Chataigne](#chataigne)
 - [Développer](#développer)
 
 ## Installation
@@ -93,6 +94,7 @@ Pour revenir aux réglages par défaut : relier la broche 4 au GND pendant l'all
 | <- | `/describe/command` | adresse, arguments, aide | une commande système (réglages, `/burn`…) |
 | <- | `/describe/type` | nom, arguments, maximum, ressource | un type de composant (ressource vide s'il n'en partage aucune) |
 | <- | `/describe/resource` | nom, utilisé, capacité | une ressource matérielle partagée (ex. `"PWM channel" 3 8`) |
+| <- | `/describe/device` | type, numéro | un composant déjà créé (ex. `potentiometer 0`), y compris ceux restaurés par `/burn` |
 | <- | `/error` | Texte | erreur lisible : mauvais arguments, adresse inconnue, trop de composants, module absent… |
 | -> | `/burn` | | sauvegarde les composants créés : ils seront recréés au démarrage |
 | <- | `/burn/status` | Entier | nombre de composants sauvegardés |
@@ -382,6 +384,10 @@ Capteur MAX30102 ou MAX30105, un seul par bus. `delay` par défaut : 100 ms.
 | -> | `/setup/heartBeat` | | crée le capteur |
 | <- | `/heartBeat/(ID)/status` | Entier | confirme le numéro |
 | <- | `/heartBeat/(ID)` | Entier | -1 sans doigt, 0 pendant le calcul, puis le pouls moyen des 5 derniers battements (45 à 180). La moyenne repart de zéro quand on retire le doigt |
+
+## Chataigne
+
+Le dossier [chataigne/SwissArmyKnife](chataigne/SwissArmyKnife/README.md) contient un module pour [Chataigne](https://benjamin.kuperberg.fr/chataigne/). Il donne accès aux réglages réseau, aux commandes système, à la création des composants, à un panneau de contrôle par composant et aux valeurs des capteurs, sans taper d'adresses OSC. Pour l'installer, copier ce dossier dans `Documents/Chataigne/modules/`.
 
 ## Développer
 

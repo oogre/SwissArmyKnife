@@ -18,6 +18,7 @@ How it works: send `/setup/<component>` to the board with the pins in use, the b
 - [Network](#network)
 - [General behaviour](#general-behaviour)
 - [Components](#components)
+- [Chataigne](#chataigne)
 - [Development](#development)
 
 ## Installation
@@ -93,6 +94,7 @@ To go back to the default settings: connect pin 4 to GND while powering up, or s
 | <- | `/describe/command` | address, arguments, help | a system command (settings, `/burn`…) |
 | <- | `/describe/type` | name, arguments, maximum, resource | a component type (empty resource if it shares none) |
 | <- | `/describe/resource` | name, used, capacity | a shared hardware resource (e.g. `"PWM channel" 3 8`) |
+| <- | `/describe/device` | type, number | an existing component (e.g. `potentiometer 0`), including those restored by `/burn` |
 | <- | `/error` | String | readable error: wrong arguments, unknown address, too many components, missing module… |
 | -> | `/burn` | | saves the components created: they will be recreated at startup |
 | <- | `/burn/status` | Integer | number of components saved |
@@ -382,6 +384,10 @@ MAX30102 or MAX30105 sensor, one per bus. Default `delay`: 100 ms.
 | -> | `/setup/heartBeat` | | creates the sensor |
 | <- | `/heartBeat/(ID)/status` | Integer | confirms the number |
 | <- | `/heartBeat/(ID)` | Integer | -1 without a finger, 0 while computing, then the average heart rate of the last 5 beats (45 to 180). The average restarts from zero when the finger is removed |
+
+## Chataigne
+
+The [chataigne/SwissArmyKnife](chataigne/SwissArmyKnife/README.en.md) folder holds a module for [Chataigne](https://benjamin.kuperberg.fr/chataigne/). It gives access to the network settings, the system commands, component creation, one control panel per component and the sensor values, without typing OSC addresses. To install it, copy that folder into `Documents/Chataigne/modules/`.
 
 ## Development
 

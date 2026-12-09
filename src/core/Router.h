@@ -14,6 +14,7 @@
                                 -> /describe/command <adresse> <signature> <aide>
                                 -> /describe/type <nom> <signature> <max> <ressource ou "">
                                 -> /describe/resource <nom> <utilisé> <capacité>
+                                -> /describe/device <type> <n>   (composants créés)
 
   Les erreurs sont renvoyées en OSC : /error "message"
   (au lieu d'un throw qui redémarrait l'ESP).
@@ -336,6 +337,13 @@ namespace sak {
                          .addString(t->resource->name)
                          .addInt(t->resource->used)
                          .addInt(t->resource->capacity));
+        }
+        // Les composants déjà créés (ex. restaurés par /burn), pour qu'un
+        // logiciel qui se connecte (module Chataigne…) les retrouve.
+        for (size_t n = 0; n < devices.size(); n++) {
+          transport.send(Message("/describe/device")
+                         .addString(devices[n]->typeName())
+                         .addInt(devices[n]->index()));
         }
       }
 
