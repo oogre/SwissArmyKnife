@@ -242,6 +242,16 @@ LED, relay… (ID) from 0 to 15.
 | <- | `/output/(ID)/status` | Integer | confirms the number |
 | -> | `/output/(ID)/run` | Integer | 0: off, any other value: on |
 
+### Sound
+
+Buzzer, speaker… (ID) from 0 to 15.
+
+| | OSC address | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/tone` | pin | creates the output |
+| <- | `/tone/(ID)/status` | Integer | confirms the number |
+| -> | `/tone/(ID)/freq` | Integer | 0: off, any other value: Oscillateor frequency |
+
 ### PWM, servo and DC motor
 
 > **These three components share 8 PWM channels** in total (the ESP32 has 16 channels grouped in pairs with the same frequency). For example 5 PWM + 3 servos, or 8 DC motors. Beyond that, the board replies `/error "/setup/servo : no PWM channel left (8/8 used)"`. Pins 34 to 39 cannot do PWM.

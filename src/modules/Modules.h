@@ -30,5 +30,6 @@
 #include "UltraSonic.h"
 #include "TempHumidity.h"
 #include "Strip.h"
+#include "Tone.h"
 
 #endif

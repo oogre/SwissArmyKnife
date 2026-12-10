@@ -242,6 +242,16 @@ LED, relais… (ID) de 0 à 15.
 | <- | `/output/(ID)/status` | Entier | confirme le numéro |
 | -> | `/output/(ID)/run` | Entier | 0 : éteint, toute autre valeur : allumé |
 
+### Sound 
+
+Buzzer, baffle… (ID) de 0 à 15.
+
+| | Adresse OSC | Arguments | Description |
+|---|---|---|---|
+| -> | `/setup/tone` | broche | crée la sortie |
+| <- | `/tone/(ID)/status` | Entier | confirme le numéro |
+| -> | `/tone/(ID)/freq` | Entier | 0 : éteint, toute autre valeur : frequence de l'Oscillateur |
+
 ### PWM, servo et moteur DC
 
 > **Ces trois composants se partagent 8 canaux PWM** au total (l'ESP32 a 16 canaux regroupés par paires de même fréquence). Par exemple 5 PWM + 3 servos, ou 8 moteurs DC. Au-delà, la carte répond `/error "/setup/servo : no PWM channel left (8/8 used)"`. Les broches 34 à 39 ne peuvent pas faire de PWM.
