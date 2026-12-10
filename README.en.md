@@ -242,19 +242,20 @@ LED, relay… (ID) from 0 to 15.
 | <- | `/output/(ID)/status` | Integer | confirms the number |
 | -> | `/output/(ID)/run` | Integer | 0: off, any other value: on |
 
-### Sound
+### Sound (tone)
 
-Buzzer, speaker… (ID) from 0 to 15.
+Passive buzzer, small speaker… (ID) from 0 to 7. Each sound has its own frequency: several can play at the same time. A sound uses one of the **8 PWM channels shared** with PWM, servo and DC motor (see below). An active buzzer, which beeps as soon as it is powered, cannot play notes: drive it with `output`.
 
 | | OSC address | Arguments | Description |
 |---|---|---|---|
-| -> | `/setup/tone` | pin | creates the output |
+| -> | `/setup/tone` | pin | creates the output (not pins 34 to 39) |
 | <- | `/tone/(ID)/status` | Integer | confirms the number |
-| -> | `/tone/(ID)/freq` | Integer | 0: off, any other value: Oscillateor frequency |
+| -> | `/tone/(ID)/freq` | Integer | 0: silence, 1 to 20000: frequency in Hz (e.g. 440 for A) |
+| <- | `/tone/(ID)/freq/status` | Integer | the frequency applied |
 
 ### PWM, servo and DC motor
 
-> **These three components share 8 PWM channels** in total (the ESP32 has 16 channels grouped in pairs with the same frequency). For example 5 PWM + 3 servos, or 8 DC motors. Beyond that, the board replies `/error "/setup/servo : no PWM channel left (8/8 used)"`. Pins 34 to 39 cannot do PWM.
+> **These three components, and sounds (tone), share 8 PWM channels** in total (the ESP32 has 16 channels grouped in pairs with the same frequency). For example 5 PWM + 3 servos, or 8 DC motors. Beyond that, the board replies `/error "/setup/servo : no PWM channel left (8/8 used)"`. Pins 34 to 39 cannot do PWM.
 
 **PWM** (dimmable LED, fan…), 1000 Hz:
 

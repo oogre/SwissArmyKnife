@@ -103,6 +103,10 @@ var TYPES = [
     controls: [
       { n: "Value", k: "int", a: "run", min: 0, max: 255 }
     ] },
+  { type: "tone", label: "Tone",
+    controls: [
+      { n: "Frequency", k: "int", a: "freq", min: 0, max: 20000 }
+    ] },
   { type: "servo", label: "Servo",
     controls: [
       { n: "Position", k: "int", a: "pos", min: 0, max: 180 }
@@ -569,6 +573,7 @@ function setupSerial(rx, baud, tx) {
   else local.send("/setup/serial", I(rx), I(baud));
 }
 function setupPwm(pin) { local.send("/setup/PWM", I(pin)); }
+function setupTone(pin) { local.send("/setup/tone", I(pin)); }
 function setupServo(pin) { local.send("/setup/servo", I(pin)); }
 function setupDcMotor3(a, b, speedPin) { local.send("/setup/DCmotor", I(a), I(b), I(speedPin)); }
 function setupDcMotor2(in1, in2) { local.send("/setup/DCmotor", I(in1), I(in2)); }
@@ -590,6 +595,7 @@ function cmdStrob(type, id, on) { local.send(path(type, id) + "/strob", B(on)); 
 // Actionneurs
 function outputSet(id, on) { local.send(path("output", id) + "/run", B(on)); }
 function pwmSet(id, value) { local.send(path("PWM", id) + "/run", I(value)); }
+function toneFrequency(id, hz) { local.send(path("tone", id) + "/freq", I(hz)); }
 function servoPosition(id, pos) { local.send(path("servo", id) + "/pos", I(pos)); }
 function dcSpeed(id, speed) { local.send(path("DCmotor", id) + "/speed", I(speed)); }
 function dcDirection(id, dir) { local.send(path("DCmotor", id) + "/dir", I(dir)); }

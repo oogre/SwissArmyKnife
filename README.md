@@ -242,19 +242,20 @@ LED, relais… (ID) de 0 à 15.
 | <- | `/output/(ID)/status` | Entier | confirme le numéro |
 | -> | `/output/(ID)/run` | Entier | 0 : éteint, toute autre valeur : allumé |
 
-### Sound 
+### Son (tone)
 
-Buzzer, baffle… (ID) de 0 à 15.
+Buzzer passif, petit haut-parleur… (ID) de 0 à 7. Chaque son a sa propre fréquence : plusieurs peuvent jouer en même temps. Un son utilise l'un des **8 canaux PWM partagés** avec PWM, servo et moteur DC (voir ci-dessous). Un buzzer actif, qui sonne dès qu'on l'alimente, ne joue pas de notes : le piloter avec `output`.
 
 | | Adresse OSC | Arguments | Description |
 |---|---|---|---|
-| -> | `/setup/tone` | broche | crée la sortie |
+| -> | `/setup/tone` | broche | crée la sortie (pas les broches 34 à 39) |
 | <- | `/tone/(ID)/status` | Entier | confirme le numéro |
-| -> | `/tone/(ID)/freq` | Entier | 0 : éteint, toute autre valeur : frequence de l'Oscillateur |
+| -> | `/tone/(ID)/freq` | Entier | 0 : silence, 1 à 20000 : fréquence en Hz (ex. 440 pour le la) |
+| <- | `/tone/(ID)/freq/status` | Entier | la fréquence appliquée |
 
 ### PWM, servo et moteur DC
 
-> **Ces trois composants se partagent 8 canaux PWM** au total (l'ESP32 a 16 canaux regroupés par paires de même fréquence). Par exemple 5 PWM + 3 servos, ou 8 moteurs DC. Au-delà, la carte répond `/error "/setup/servo : no PWM channel left (8/8 used)"`. Les broches 34 à 39 ne peuvent pas faire de PWM.
+> **Ces trois composants, et les sons (tone), se partagent 8 canaux PWM** au total (l'ESP32 a 16 canaux regroupés par paires de même fréquence). Par exemple 5 PWM + 3 servos, ou 8 moteurs DC. Au-delà, la carte répond `/error "/setup/servo : no PWM channel left (8/8 used)"`. Les broches 34 à 39 ne peuvent pas faire de PWM.
 
 **PWM** (LED variable, ventilateur…), 1000 Hz :
 

@@ -157,6 +157,7 @@
           "Output": "output",
           "PWM": "PWM",
           "Servo": "servo",
+          "Tone": "tone",
           "DC Motor": "DCmotor",
           "Stepper": "stepper",
           "LED Strip": "strip",
@@ -414,6 +415,18 @@
         }
       }
     },
+    "Setup Tone": {
+      "menu": "Setup",
+      "callback": "setupTone",
+      "parameters": {
+        "Pin": {
+          "type": "Integer",
+          "default": 4,
+          "min": 0,
+          "max": 39
+        }
+      }
+    },
     "Setup DC Motor (3 pins)": {
       "menu": "Setup",
       "callback": "setupDcMotor3",
@@ -606,6 +619,7 @@
             "Output": "output",
             "PWM": "PWM",
             "Servo": "servo",
+            "Tone": "tone",
             "DC Motor": "DCmotor",
             "Stepper": "stepper",
             "LED Strip": "strip",
@@ -787,6 +801,27 @@
           "min": 0,
           "max": 180,
           "description": "degrés",
+          "useForMapping": true
+        }
+      }
+    },
+    "Tone Frequency": {
+      "menu": "Tone",
+      "callback": "toneFrequency",
+      "parameters": {
+        "ID": {
+          "type": "Integer",
+          "default": 0,
+          "min": 0,
+          "max": 31,
+          "description": "numéro du composant (0 pour le premier de ce type)"
+        },
+        "Frequency (Hz)": {
+          "type": "Integer",
+          "default": 440,
+          "min": 0,
+          "max": 20000,
+          "description": "0 : silence",
           "useForMapping": true
         }
       }

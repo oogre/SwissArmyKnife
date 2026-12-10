@@ -2,7 +2,7 @@
 #define SAK_MODULE_PWM_CHANNELS_H
 
 /*
-  Partagé par PWM.h, Servo.h et DCMotor.h.
+  Partagé par PWM.h, Servo.h, DCMotor.h et Tone.h.
 
   L'ESP32 a 16 canaux PWM (LEDC), regroupés par paires sur 8 timers :
   les deux canaux d'une paire ont forcément la même fréquence. Un servo
@@ -22,7 +22,7 @@ namespace pwmShared {
     return pwm;
   }
 
-  // Les 8 paires de canaux, partagées par PWM, servo et DCmotor.
+  // Les 8 paires de canaux, partagées par PWM, servo, DCmotor et tone.
   inline sak::Resource& channels() {
     static sak::Resource r("PWM channel", 8);
     return r;

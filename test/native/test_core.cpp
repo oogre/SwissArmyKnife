@@ -489,6 +489,41 @@ static void test_dc_motor_frequency() {
   CHECK(pwmShared::driver().freq[27] == 1500);
 }
 
+static void test_tone() {
+  reset(); FakeTransport t; sak::Router r(t);
+  Pwm& hw = pwmShared::driver();
+  CHECK(r.dispatch(sak::Message("/setup/tone").addInt(25)));
+  CHECK_EQ(t.last(), "/tone/0/status 0");
+  CHECK(hw.mem[0].pin == 25 && hw.mem[1].pin == 25);     // paire réservée
+  CHECK(pwmShared::channels().used == 1);
+  CHECK(hw.duty[25] == 0);                               // démarre en silence
+
+  r.dispatch(sak::Message("/tone/0/freq").addInt(440));
+  CHECK_EQ(t.last(), "/tone/0/freq/status 440");
+  CHECK(hw.freq[25] == 440 && hw.duty[25] == 128);      // carré à 50 %
+  r.dispatch(sak::Message("/tone/0/freq").addInt(0));
+  CHECK_EQ(t.last(), "/tone/0/freq/status 0");
+  CHECK(hw.duty[25] == 0);                               // silence
+  r.dispatch(sak::Message("/tone/0/freq").addInt(50000));
+  CHECK_EQ(t.last(), "/tone/0/freq/status 20000");       // bornée
+  r.dispatch(sak::Message("/tone/0/freq").addInt(-3));
+  CHECK_EQ(t.last(), "/tone/0/freq/status 0");
+
+  // deux sons en même temps, chacun sa fréquence, et le PWM n'est pas touché
+  r.dispatch(sak::Message("/setup/PWM").addInt(2));
+  r.dispatch(sak::Message("/setup/tone").addInt(26));
+  r.dispatch(sak::Message("/tone/0/freq").addInt(440));
+  r.dispatch(sak::Message("/tone/1/freq").addInt(660));
+  CHECK(hw.freq[25] == 440 && hw.freq[26] == 660);
+  CHECK(hw.mem[2].pin == 2 && hw.mem[3].pin == 2);
+  CHECK(pwmShared::channels().used == 3);
+
+  CHECK(r.dispatch(sak::Message("/setup/tone").addInt(35)));
+  CHECK_EQ(t.last(), "/error /setup/tone : pin 35 can't output PWM");
+  CHECK(pwmShared::channels().used == 3);
+  CHECK_EQ(r.serialize(), "/setup/tone i:25\n/setup/PWM i:2\n/setup/tone i:26\n");
+}
+
 static void test_shared_resource_limit() {
   reset(); FakeTransport t; sak::Router r(t);
   // 5 PWM + 3 servos = 8 paires : tout est pris
@@ -1399,8 +1434,8 @@ static void test_describe() {
   }
   // potentiometer, input, input_pullup, output, polyButton, encoder, touch,
   // PWM, servo, DCmotor, stepper, LCD, display, mpu9250, accel, heartBeat,
-  // serial, rfid, dist, tempHumidity, strip, display_test
-  CHECK(types == 22);
+  // serial, rfid, dist, tempHumidity, strip, tone, display_test
+  CHECK(types == 23);
   CHECK(resources == 2);                         // PWM channel, software serial : chacune une seule fois
   bool servoLine = false;
   for (size_t n = 0; n < t.sent.size(); n++) {
@@ -1448,6 +1483,7 @@ static void createOneOfEach(sak::Router& r) {
   r.dispatch(sak::Message("/setup/PWM").addInt(21));
   r.dispatch(sak::Message("/setup/servo").addInt(22));
   r.dispatch(sak::Message("/setup/DCmotor").addInt(23).addInt(25).addInt(26));
+  r.dispatch(sak::Message("/setup/tone").addInt(32));
   r.dispatch(sak::Message("/setup/stepper").addInt(10).addInt(11));
   r.dispatch(sak::Message("/setup/strip").addInt(15).addInt(10));
   r.dispatch(sak::Message("/setup/LCD"));
@@ -1500,7 +1536,7 @@ static void test_chataigne_module() {
     CHECK(js.find("\"/setup/" + name + "\"") != std::string::npos);
     CHECK(json.find("\"" + name + "\"") != std::string::npos);
   }
-  CHECK(types == 21);
+  CHECK(types == 22);
 }
 
 int main() {
@@ -1520,6 +1556,7 @@ int main() {
   test_pwm_servo_dcmotor();
   test_dc_motor_two_pins();
   test_dc_motor_frequency();
+  test_tone();
   test_shared_resource_limit();
   test_setup_failure();
   test_pwm_burn_roundtrip();
